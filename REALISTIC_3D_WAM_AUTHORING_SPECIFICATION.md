@@ -387,6 +387,14 @@ The descriptor shape used by this model is:
 6.4. Use exposed WAM metadata to validate target range, step, exponent, and parameter identity.  
 6.5. Test live bidirectional updates, feedback-loop prevention, external WAM changes, disposal, and unavailable targets.
 
+#### Task 6 implementation record (2026-11-11)
+
+- **6.1 Component contract:** Added the renderer-neutral `SceneComponentRuntime` contract, keeping behavior, transform assembly (pivot/axis/poses), input mapping, WAM binding, and value-change animation callbacks separate. The runtime exposes normalized values so HTML, Babylon, and future consumers can share the same interaction logic.
+- **6.2 Behaviors:** Added runtime handling for rotary, slider, toggle, multi-position, momentary, and read-only display components. Parameter components map normalized values to the declared range and step; event components emit discrete events; displays remain read-only.
+- **6.3 Poses and input mapping:** Extended interactive scene descriptors with validated rest, minimum, and maximum poses plus axis/angular/button input mappings. Pose interpolation is deterministic and independent of a particular renderer.
+- **6.4 WAM metadata:** Added `validateSceneComponentBinding`, which rejects missing parameter identities, out-of-range mappings, incompatible steps, and exponent mismatches before a component is connected.
+- **6.5 Runtime safety and tests:** Added subscription-driven external updates, internal-write feedback-loop suppression, unavailable-target reporting, event routing, and idempotent disposal. Focused tests cover descriptor normalization, metadata failures, bidirectional updates, pose updates, momentary events, display behavior, feedback prevention, and disposal.
+
 ### Task 7 — 3D authoring UX and project validation
 
 7.1. Add a dedicated scene-editing workspace, hierarchy, inspector, asset browser, and transform gizmos.  

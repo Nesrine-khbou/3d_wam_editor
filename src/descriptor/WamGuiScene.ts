@@ -130,7 +130,25 @@ export interface SceneInteraction {
     behavior: SceneInteractionBehavior;
     pivot: SceneVector3;
     axis: SceneVector3;
+    rest_pose?: SceneComponentPose;
+    min_pose?: SceneComponentPose;
+    max_pose?: SceneComponentPose;
+    input_mapping?: SceneInputMapping;
     binding?: SceneComponentBinding;
+    [optionalProperty: string]: unknown;
+}
+
+export interface SceneComponentPose {
+    position?: SceneVector3;
+    rotation?: SceneVector3;
+    scale?: SceneVector3;
+    [optionalProperty: string]: unknown;
+}
+
+export interface SceneInputMapping {
+    mode: "axis" | "angular" | "button";
+    sensitivity?: number;
+    inverted?: boolean;
     [optionalProperty: string]: unknown;
 }
 
@@ -418,6 +436,7 @@ function readBinding(value: unknown, name: string): SceneComponentBinding {
     if (endpointType !== "parameter" && endpointType !== "event") {
         throw new TypeError(`${name}.endpoint_type must be "parameter" or "event"`);
     }
+
     const label = binding.label === undefined ? undefined : requireString(binding.label, `${name}.label`);
     if (endpointType === "parameter" && binding.mapping === undefined) {
         throw new TypeError(`${name}.mapping is required for parameter endpoints`);
@@ -431,6 +450,42 @@ function readBinding(value: unknown, name: string): SceneComponentBinding {
         endpoint_type: endpointType,
         ...(label === undefined ? {} : { label }),
         ...(binding.mapping === undefined ? {} : { mapping: readMapping(binding.mapping, `${name}.mapping`) }),
+    };
+}
+
+function readPose(value: unknown, name: string): SceneComponentPose {
+    const pose = requireRecord(value, name);
+    const position = pose.position === undefined ? undefined : readVector(pose.position, `${name}.position`, [0, 0, 0]);
+    const rotation = pose.rotation === undefined ? undefined : readVector(pose.rotation, `${name}.rotation`, [0, 0, 0]);
+    const scale = pose.scale === undefined ? undefined : readVector(pose.scale, `${name}.scale`, [1, 1, 1]);
+    if (scale?.some(component => component === 0)) throw new RangeError(`${name}.scale components must not be zero`);
+    if (position === undefined && rotation === undefined && scale === undefined) {
+        throw new TypeError(`${name} must define position, rotation, or scale`);
+    }
+    return {
+        ...structuredClone(pose),
+        ...(position === undefined ? {} : { position }),
+        ...(rotation === undefined ? {} : { rotation }),
+        ...(scale === undefined ? {} : { scale }),
+    };
+}
+
+function readInputMapping(value: unknown, name: string): SceneInputMapping {
+    const mapping = requireRecord(value, name);
+    const mode = mapping.mode;
+    if (mode !== "axis" && mode !== "angular" && mode !== "button") {
+        throw new TypeError(`${name}.mode must be "axis", "angular", or "button"`);
+    }
+    const sensitivity = mapping.sensitivity === undefined ? undefined : requireFinite(mapping.sensitivity, `${name}.sensitivity`);
+    if (sensitivity !== undefined && sensitivity === 0) throw new RangeError(`${name}.sensitivity must not be zero`);
+    if (mapping.inverted !== undefined && typeof mapping.inverted !== "boolean") {
+        throw new TypeError(`${name}.inverted must be a boolean`);
+    }
+    return {
+        ...structuredClone(mapping),
+        mode,
+        ...(sensitivity === undefined ? {} : { sensitivity }),
+        ...(mapping.inverted === undefined ? {} : { inverted: mapping.inverted }),
     };
 }
 
@@ -519,6 +574,10 @@ function readNode(
             const pivot = readVector(interaction.pivot, `scene.nodes[${index}].interaction.pivot`, [0, 0, 0]);
             const axis = readVector(interaction.axis, `scene.nodes[${index}].interaction.axis`, [0, 1, 0]);
             if (axis.every(component => component === 0)) throw new RangeError(`scene.nodes[${index}].interaction.axis must not be zero`);
+            const restPose = interaction.rest_pose === undefined ? undefined : readPose(interaction.rest_pose, `scene.nodes[${index}].interaction.rest_pose`);
+            const minPose = interaction.min_pose === undefined ? undefined : readPose(interaction.min_pose, `scene.nodes[${index}].interaction.min_pose`);
+            const maxPose = interaction.max_pose === undefined ? undefined : readPose(interaction.max_pose, `scene.nodes[${index}].interaction.max_pose`);
+            const inputMapping = interaction.input_mapping === undefined ? undefined : readInputMapping(interaction.input_mapping, `scene.nodes[${index}].interaction.input_mapping`);
             return {
                 ...base,
                 kind: "interactive",
@@ -528,6 +587,10 @@ function readNode(
                     behavior: interaction.behavior as SceneInteractionBehavior,
                     pivot,
                     axis,
+                    ...(restPose === undefined ? {} : { rest_pose: restPose }),
+                    ...(minPose === undefined ? {} : { min_pose: minPose }),
+                    ...(maxPose === undefined ? {} : { max_pose: maxPose }),
+                    ...(inputMapping === undefined ? {} : { input_mapping: inputMapping }),
                     ...(interaction.binding === undefined ? {} : { binding: readBinding(interaction.binding, `scene.nodes[${index}].interaction.binding`) }),
                 },
             } as SceneInteractiveNode;
