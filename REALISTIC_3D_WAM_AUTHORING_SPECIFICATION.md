@@ -429,6 +429,8 @@ The descriptor shape used by this model is:
 9.4. Document supported consumer feature IDs and warnings for older consumers.  
 9.5. Do not mark the feature complete until the companion runtime integration test passes.
 
+**Task 9 implementation record:** The existing portable package API now emits and validates an explicit versioned asset manifest containing every packaged asset's stable ID, relative URI, media type, byte length, and SHA-256 digest. Export continues to reject missing, unsafe, unsupported, oversized, or integrity-invalid assets; import verifies manifest-to-payload agreement before exposing files. Existing relocation/offline reload coverage now also checks manifest round-tripping and tamper rejection. The editor package action and companion-consumer integration test remain outside the currently verified surface, so Task 9 is not fully release-complete until those external gates are exercised.
+
 ## 9. Acceptance criteria
 
 The feature set is ready for release only when all of the following hold:

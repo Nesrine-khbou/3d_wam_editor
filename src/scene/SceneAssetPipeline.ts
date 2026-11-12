@@ -11,6 +11,8 @@ import "@babylonjs/loaders/glTF/index.js";
 
 export const SCENE_PACKAGE_FORMAT = "wam3d-project";
 export const SCENE_PACKAGE_VERSION = 1;
+export const SCENE_PACKAGE_MANIFEST_FORMAT = "wam3d-project-manifest";
+export const SCENE_PACKAGE_MANIFEST_VERSION = 1;
 export const SCENE_ASSET_MAX_BYTES = 25 * 1024 * 1024;
 export const SCENE_ASSET_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
 export const SCENE_ASSET_MAX_FILES = 256;
@@ -79,6 +81,13 @@ export interface ProjectPackage {
     version: typeof SCENE_PACKAGE_VERSION;
     descriptor: Record<string, unknown>;
     assets: ProjectAssetRecord[];
+    manifest: ScenePackageManifest;
+}
+
+export interface ScenePackageManifest {
+    format: typeof SCENE_PACKAGE_MANIFEST_FORMAT;
+    version: typeof SCENE_PACKAGE_MANIFEST_VERSION;
+    assets: Array<Pick<ProjectAssetRecord, "id" | "uri" | "media_type" | "size_bytes" | "sha256">>;
 }
 
 export interface SceneAssetLimits {
@@ -144,6 +153,7 @@ interface ScenePackageDocument {
         sha256: string;
         data_base64: string;
     }>;
+    manifest: ScenePackageManifest;
 }
 
 function bytesOf(data: ArrayBuffer | Uint8Array): Uint8Array {
@@ -720,12 +730,19 @@ function validatePackageDocument(value: unknown): ScenePackageDocument {
         );
     }
     if (!Array.isArray(value.assets)) throw new SceneAssetPipelineError("PACKAGE_INVALID", "Project package assets must be an array");
+    if (!isRecord(value.manifest) ||
+        value.manifest.format !== SCENE_PACKAGE_MANIFEST_FORMAT ||
+        value.manifest.version !== SCENE_PACKAGE_MANIFEST_VERSION ||
+        !Array.isArray(value.manifest.assets)) {
+        throw new SceneAssetPipelineError("PACKAGE_INVALID", "Portable project package has an invalid asset manifest");
+    }
     const descriptor = requireDescriptorObject(value.descriptor);
     return {
         format: SCENE_PACKAGE_FORMAT,
         version: SCENE_PACKAGE_VERSION,
         descriptor,
         assets: value.assets as ScenePackageDocument["assets"],
+        manifest: value.manifest as unknown as ScenePackageManifest,
     };
 }
 
@@ -755,21 +772,27 @@ export async function exportSceneProjectPackage(
         ...descriptor,
         scene: normalizeWamGuiScene(scene),
     };
+    const packagedAssets = await Promise.all(normalizedAssets.map(async asset => {
+        const bytes = asset.data as Uint8Array;
+        return {
+            id: asset.id,
+            uri: asset.uri,
+            media_type: normalizeMediaType(asset.media_type, `Asset "${asset.id}"`),
+            size_bytes: bytes.byteLength,
+            sha256: await sha256Hex(bytes),
+            data_base64: encodeBase64(bytes),
+        };
+    }));
     const packageDocument: ScenePackageDocument = {
         format: SCENE_PACKAGE_FORMAT,
         version: SCENE_PACKAGE_VERSION,
         descriptor: normalizedDescriptor,
-        assets: await Promise.all(normalizedAssets.map(async asset => {
-            const bytes = asset.data as Uint8Array;
-            return {
-                id: asset.id,
-                uri: asset.uri,
-                media_type: normalizeMediaType(asset.media_type, `Asset "${asset.id}"`),
-                size_bytes: bytes.byteLength,
-                sha256: await sha256Hex(bytes),
-                data_base64: encodeBase64(bytes),
-            };
-        })),
+        assets: packagedAssets,
+        manifest: {
+            format: SCENE_PACKAGE_MANIFEST_FORMAT,
+            version: SCENE_PACKAGE_MANIFEST_VERSION,
+            assets: packagedAssets.map(({ data_base64: _data, ...manifestAsset }) => manifestAsset),
+        },
     };
     return JSON.stringify(packageDocument);
 }
@@ -785,6 +808,9 @@ export async function importSceneProjectPackage(
         throw new SceneAssetPipelineError("PACKAGE_INVALID", "Portable project package is not valid JSON", { cause: error });
     }
     const project = validatePackageDocument(parsed);
+    if (project.manifest.assets.length !== project.assets.length) {
+        throw new SceneAssetPipelineError("PACKAGE_INVALID", "Portable project asset manifest does not match the asset list");
+    }
     const scene = descriptorScene(project.descriptor);
     if (!scene) throw new SceneAssetPipelineError("PACKAGE_INVALID", "Portable project has no scene document");
     const assets: Array<ProjectAssetRecord & { data: Uint8Array }> = [];
@@ -797,6 +823,12 @@ export async function importSceneProjectPackage(
             throw new SceneAssetPipelineError("PACKAGE_INVALID", `Project asset ${index} has no stable ID`);
         }
         const id = rawAsset.id;
+        const manifestAsset = project.manifest.assets[index];
+        if (!manifestAsset || manifestAsset.id !== id || manifestAsset.uri !== rawAsset.uri ||
+            manifestAsset.media_type !== rawAsset.media_type || manifestAsset.size_bytes !== rawAsset.size_bytes ||
+            manifestAsset.sha256 !== rawAsset.sha256) {
+            throw new SceneAssetPipelineError("PACKAGE_INVALID", `Portable project manifest does not match asset "${id}"`);
+        }
         if (ids.has(id)) throw new SceneAssetPipelineError("PACKAGE_INVALID", `Duplicate project asset ID "${id}"`);
         ids.add(id);
         if (typeof rawAsset.uri !== "string") throw new SceneAssetPipelineError("PACKAGE_INVALID", `Project asset "${id}" has no URI`);

@@ -217,6 +217,11 @@ test("portable package round-trips all assets and can be reopened after relocati
         const packageDocument = JSON.parse(packageText);
         assert.equal(packageDocument.format, SCENE_PACKAGE_FORMAT);
         assert.equal(packageDocument.assets.length, 3);
+        assert.equal(packageDocument.manifest.format, "wam3d-project-manifest");
+        assert.deepEqual(
+            packageDocument.manifest.assets.map(asset => asset.id),
+            packageDocument.assets.map(asset => asset.id),
+        );
         assert.ok(packageDocument.assets.every(asset => asset.data_base64 && asset.sha256));
         assert.ok(packageDocument.assets.every(asset => !/^[a-z]:[\\/]/i.test(asset.uri)));
 
@@ -239,6 +244,9 @@ test("portable package round-trips all assets and can be reopened after relocati
         const tampered = JSON.parse(packageText);
         tampered.assets[0].data_base64 = tampered.assets[0].data_base64.slice(0, -4) + "AAAA";
         await assert.rejects(importSceneProjectPackage(JSON.stringify(tampered)), /integrity check failed/);
+        const manifestTampered = JSON.parse(packageText);
+        manifestTampered.manifest.assets[0].uri = "relocated/model.gltf";
+        await assert.rejects(importSceneProjectPackage(JSON.stringify(manifestTampered)), /manifest does not match/);
     } finally {
         reopened?.dispose();
         imported?.dispose();
