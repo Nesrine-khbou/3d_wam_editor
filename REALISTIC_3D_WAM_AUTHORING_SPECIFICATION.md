@@ -419,6 +419,8 @@ The descriptor shape used by this model is:
 8.4. Verify WAM connection, parameter/event routing, audio/MIDI operation, state behavior, and resource disposal.  
 8.5. Test legacy descriptor behavior and every new feature against both editor preview and the actual consumer runtime.
 
+**Task 8 implementation record:** Added the public `SceneRuntime` renderer API with required-feature preflight, deterministic primitive/text/material mounting, interactive component binding, normalized state access, disposal, and authorized GLB/glTF loading through `SceneAssetPipeline`. Added `createWamSceneAdapter` and `readWamParameterMetadata` so a real `WamNode` can provide parameter reads/writes, automation subscriptions, event scheduling, and metadata to the renderer. Focused runtime tests and the production build pass. The companion WAM Jam Party consumer/runtime is not present in this checkout, so its dependency update and actual audio/MIDI/consumer-parity verification remain externally blocked; the adapter is the integration boundary for that follow-up test.
+
 ### Task 9 — Export, compatibility, and release gates
 
 9.1. Add a project package/export action that includes all referenced authorized assets and a manifest.  

@@ -10,6 +10,8 @@ export * from "./scene/SceneDocumentEditor.ts";
 export * from "./scene/ScenePrimitiveRenderer.ts";
 export * from "./scene/SceneComponentRuntime.ts";
 export * from "./scene/SceneDiagnostics.ts";
+export * from "./scene/SceneRuntime.ts";
+export * from "./scene/WamSceneAdapter.ts";
 export * from "./scene/SceneMaterialRenderer.ts";
 export * from "./utils/thumbnail-reference.ts";
 export * from "./utils/visual/faceTransform.ts";
