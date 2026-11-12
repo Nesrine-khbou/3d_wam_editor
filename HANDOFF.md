@@ -191,6 +191,15 @@ Copy this section for each new feature. Keep the feature name stable when updati
 - **Known pitfalls:** {Relevant failures, constraints, or caveats}
 - **Next step:** {A concrete action, or "None" when complete}
 
+#### Task 6–7 implementation status (2026-11-11)
+
+- **Task 6:** Added `SceneComponentRuntime` and descriptor support for reusable interaction behaviors, poses, input mappings, WAM metadata validation, bidirectional updates, feedback-loop prevention, and disposal. Task 6 is covered by `test/scene-component-runtime.test.mjs`; this runtime contract is not yet connected to a complete editor component-authoring UI.
+- **Task 7:** The existing dedicated workspace, scene hierarchy/inspector, local asset browser/import controls, Babylon transform gizmos, 2D reference separation, keyboard-accessible controls, and `DocumentHistory` undo/redo were retained. Added `SceneDiagnostics` and visible diagnostics in `SceneHierarchyPane` for unbound components, invalid mappings, unsupported features, invalid scenes, and missing/unsupported resources.
+- **Relevant files:** `src/scene/SceneDiagnostics.ts`, `src/editor/SceneHierarchyPane.ts`, `src/scene/SceneDocumentEditor.ts`, `src/editor/WamGui3DPane.ts`, `src/editor/DesignWorkspacePane.ts`, `src/editor/DocumentHistory.ts`, `test/scene-diagnostics.test.mjs`.
+- **Validation:** `npm run build` passed; focused diagnostics, scene contract/editor, and history tests passed. Full `npm test` should be rerun after this handoff update.
+- **Known pitfalls:** The library sub-build still reports pre-existing TS4094 declaration diagnostics in legacy `static Factory` definitions while completing its bundle. Task 6 editor-manual interaction remains unavailable until component runtime binding is connected to scene component authoring.
+- **Next step:** Run the full regression suite, then connect Task 6 runtime bindings to the scene component authoring UI or proceed to Task 8 runtime integration.
+
 ## Handoff Maintenance
 
 - Preserve existing entries; update the same feature entry when continuing work.

@@ -11,6 +11,7 @@ import {
 } from "../scene/SceneDocumentEditor.ts";
 import type { SceneAsset, SceneMaterial, SceneMaterialTextures, SceneNode, ScenePrimitiveType, SceneTextureReference, SceneVector3, WamGuiSceneDocument } from "../descriptor/WamGuiScene.ts";
 import type { SceneMaterialAssetSource } from "../scene/SceneMaterialRenderer.ts";
+import { collectSceneDiagnostics, type SceneDiagnostic } from "../scene/SceneDiagnostics.ts";
 
 interface SceneEditHistory {
     begin(label: string): void;
@@ -78,6 +79,7 @@ export class SceneHierarchyPane {
         const status = html.a`<output class="scene-hierarchy__status" aria-live="polite"></output>`;
         status.textContent = this.feedback;
         this.element.appendChild(status);
+        if (sceneDocument) this.renderDiagnostics(sceneDocument);
         const assemblyButton = this.addButton(toolbar, "Create Assembly", () => this.command("Create scene assembly", () => {
             this.selectedId = this.editor.group(this.editor.selection);
             this.render();
@@ -176,6 +178,7 @@ export class SceneHierarchyPane {
                     increment.value = String(this.snapSettings[key].increment);
                     return;
                 }
+
                 this.snapSettings[key].increment = next;
                 this.viewport.setSceneSnapSettings(this.snapSettings);
             });
@@ -434,6 +437,22 @@ export class SceneHierarchyPane {
         }
         this.renderMaterialInspector(inspector, node, this.generator.scene_document.value?.materials ?? []);
         this.element.appendChild(inspector);
+    }
+
+    private renderDiagnostics(sceneDocument: WamGuiSceneDocument): void {
+        const diagnostics = collectSceneDiagnostics(sceneDocument);
+        if (diagnostics.length === 0) return;
+        const panel = html.a`<section class="scene-hierarchy__diagnostics" aria-label="Scene diagnostics"></section>`;
+        const heading = html.a`<h3>Diagnostics (${diagnostics.length})</h3>`;
+        panel.appendChild(heading);
+        for (const item of diagnostics) {
+            const row = html.a`<div class="scene-hierarchy__diagnostic" role="status"></div>`;
+            row.dataset.severity = item.severity;
+            row.textContent = `${item.severity.toUpperCase()}: ${item.message}`;
+            if (item.nodeId) row.setAttribute("data-node-id", item.nodeId);
+            panel.appendChild(row);
+        }
+        this.element.appendChild(panel);
     }
 
     private renderMaterialInspector(inspector: HTMLElement, node: SceneNode, materials: SceneMaterial[]): void {

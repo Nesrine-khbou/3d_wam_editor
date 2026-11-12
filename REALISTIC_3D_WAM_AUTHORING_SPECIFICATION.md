@@ -403,6 +403,14 @@ The descriptor shape used by this model is:
 7.4. Add atomic undo/redo for all scene operations and coalescing for continuous transforms.  
 7.5. Test keyboard/mouse/touch interactions, accessible controls, persistence, and history boundaries.
 
+#### Task 7 implementation record (2026-11-11)
+
+- **7.1 Authoring workspace:** Retained and verified the dedicated 2D/3D workspace, scene hierarchy, inspector, local asset/material controls, and Babylon transform gizmos. The hierarchy exposes primitive/text creation, material assignment, asset import, visibility/lock controls, local/world transform editing, and scene focus/fit actions.
+- **7.2 2D/3D separation:** Preserved the 2D WAM-control editor and reference overlay as separate from runtime scene geometry; scene nodes are rendered only in the 3D preview and are not converted into legacy 2D controls.
+- **7.3 Diagnostics:** Added `SceneDiagnostics` and visible hierarchy diagnostics for unbound interactive components, invalid WAM mappings, unsupported required features/assets, malformed scenes, and missing resources. Errors are displayed without silently replacing the current project.
+- **7.4 History:** Retained atomic `DocumentHistory` commands for scene mutations and transaction-based coalescing for continuous Babylon gizmo transforms, with undo/redo restoration through descriptor snapshots.
+- **7.5 Interaction coverage:** Added diagnostics tests and retained focused coverage for workspace keyboard/mouse behavior, snapping, selection, scene editing, history boundaries, descriptor persistence, and accessibility-oriented labels. Full touch/device-browser validation remains a manual check in the running editor.
+
 ### Task 8 — Runtime renderer and consumer integration
 
 8.1. Implement the scene renderer and component interactions in the library/runtime API.  
