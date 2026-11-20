@@ -3,6 +3,7 @@ import { html } from "../utils/doc.ts";
 import { MOValue, OValue } from "../observable/collections/OValue.ts";
 import { ControlLibrary, WamGUICode, WamGUIGenerator, WAMGuiInitCode } from "../WamGUIGenerator.ts";
 import examples from "../examples.json"
+import { Pro54Example } from "../examples/pro54.ts"
 import { HistoryCommandRunner } from "./DocumentHistory.ts"
 
 export class LoadSavePane implements IContentRenderer{
@@ -38,6 +39,9 @@ export class LoadSavePane implements IContentRenderer{
     async load(code: WamGUICode|WAMGuiInitCode): Promise<void> {
         const pane = this
         if("wam_url" in code){
+            await pane.runHistoryCommand("Load descriptor", () =>
+                pane.gui.value.load(code, pane.library),
+            )
             const load = () => {
                 pane.gui.observable.unregister(load)
                 void pane.runHistoryCommand("Load descriptor", () =>
@@ -62,14 +66,24 @@ export class LoadSavePane implements IContentRenderer{
         private readonly runHistoryCommand: HistoryCommandRunner = async (_label, operation) => operation(),
     ){
         this.textarea.id = "load-save-descriptor"
-        for(const [key,example] of Object.entries(examples)){
+        for(const [key,example] of Object.entries({ "Pro54 3D": Pro54Example, ...examples })){
             const option = html.a`<option value=${key}>${key}</option>` as HTMLOptionElement
-            option.onclick = ()=>{
-                this.textarea.value = JSON.stringify(example, null, 2)
-                void this.load(example as WamGUICode).catch(error => console.error("Unable to load example", error))
-            }
             this.presets.appendChild(option)
         }
+        this.presets.addEventListener("change", () => {
+            const key = this.presets.value
+            const presetMap = { "Pro54 3D": Pro54Example, ...examples } as unknown as Record<string, WAMGuiInitCode | WamGUICode>
+            const example = presetMap[key]
+            if(!example) return
+            this.textarea.value = JSON.stringify(example, null, 2)
+            this.status.textContent = `Loading ${key}...`
+            void this.load(example).then(() => {
+                this.status.textContent = `${key} loaded.`
+            }).catch(error => {
+                this.status.textContent = `Unable to load ${key}: ${error instanceof Error ? error.message : String(error)}`
+                console.error("Unable to load example", error)
+            })
+        })
 
         this.loadButton.addEventListener("click", () => {
             void this.loadTextArea()

@@ -2,6 +2,7 @@ import type {
     SceneComponentBinding,
     SceneComponentPose,
     SceneInputMapping,
+    SceneInteraction,
     SceneInteractionBehavior,
     SceneVector3,
 } from "../descriptor/WamGuiScene.ts";
@@ -19,6 +20,7 @@ export interface SceneComponentAdapter {
     writeParameter(id: string, value: number): Promise<void> | void;
     subscribeParameter?(id: string, listener: (value: number) => void): () => void;
     emitEvent?(id: string, value?: number): Promise<void> | void;
+    emitMidi?(bytes: readonly number[]): Promise<void> | void;
 }
 
 export interface SceneComponentContract {
@@ -35,6 +37,19 @@ export interface SceneComponentContract {
 export interface SceneComponentRuntimeOptions {
     onValueChange?: (normalizedValue: number, pose: SceneComponentPose | undefined) => void;
     onUnavailable?: (error: Error) => void;
+}
+
+export function createSceneComponentContract(interaction: SceneInteraction): SceneComponentContract {
+    return {
+        behavior: interaction.behavior,
+        pivot: interaction.pivot,
+        axis: interaction.axis,
+        ...(interaction.rest_pose ? { restPose: interaction.rest_pose } : {}),
+        ...(interaction.min_pose ? { minPose: interaction.min_pose } : {}),
+        ...(interaction.max_pose ? { maxPose: interaction.max_pose } : {}),
+        ...(interaction.input_mapping ? { inputMapping: interaction.input_mapping } : {}),
+        ...(interaction.binding ? { binding: interaction.binding } : {}),
+    };
 }
 
 function finite(value: number, name: string): number {

@@ -4,6 +4,36 @@ import { WamParameterInfoMap, WebAudioModule } from "@webaudiomodules/api"
 import { html } from "../utils/doc.ts"
 import { Indicator } from "./Indicator.ts"
 
+interface GuiPatchConnection {
+    sendMessageToServer: (...args: unknown[]) => unknown
+}
+
+interface GuiParameterUpdate {
+    type: "send_value"
+    id: string
+    value: number
+    normalized?: boolean
+}
+
+function isGuiPatchConnection(value: unknown): value is GuiPatchConnection {
+    return typeof value === "object"
+        && value !== null
+        && "sendMessageToServer" in value
+        && typeof value.sendMessageToServer === "function"
+}
+
+function isGuiParameterUpdate(value: unknown): value is GuiParameterUpdate {
+    return typeof value === "object"
+        && value !== null
+        && "type" in value
+        && value.type === "send_value"
+        && "id" in value
+        && typeof value.id === "string"
+        && "value" in value
+        && typeof value.value === "number"
+        && Number.isFinite(value.value)
+}
+
 export class WamLoaderPane implements IContentRenderer{
 
     url = new MOValue("")
@@ -17,6 +47,7 @@ export class WamLoaderPane implements IContentRenderer{
     element = html.a`<div class="menu _vertical wam-loader"></div>`
 
     indicator = new Indicator()
+    private disposeGuiParameterBridge: (() => void) | null = null
 
     constructor(
         private host: string,
@@ -70,6 +101,8 @@ export class WamLoaderPane implements IContentRenderer{
         this.wam.observable.register(async({from:oldwam, to:wam})=>{
             this.indicator.set("wait","Loading the GUI")
             if(oldwam){
+                this.disposeGuiParameterBridge?.()
+                this.disposeGuiParameterBridge = null
                 oldwam.destroyGui(this.gui.value!!)
                 oldwam.audioNode.destroy()
             }
@@ -83,6 +116,7 @@ export class WamLoaderPane implements IContentRenderer{
                     }
                     container.replaceChildren(gui)
                     this.gui.value = gui
+                    this.disposeGuiParameterBridge = this.bridgeGuiParameterChanges(gui, wam)
                 }
                 else{
                     container.replaceChildren()
@@ -97,5 +131,52 @@ export class WamLoaderPane implements IContentRenderer{
 
     init(_: GroupPanelPartInitParameters): void {
     }
-    
+
+    private bridgeGuiParameterChanges(gui: HTMLElement, wam: WebAudioModule): () => void {
+        // Cmajor patch UIs may send values to their processor without updating the WAM node.
+        const connections = new Map<GuiPatchConnection, {
+            original: GuiPatchConnection["sendMessageToServer"]
+            wrapped: GuiPatchConnection["sendMessageToServer"]
+        }>()
+        const visit = (element: Element): void => {
+            const candidate = (element as Element & { patchConnection?: unknown }).patchConnection
+            if (isGuiPatchConnection(candidate) && !connections.has(candidate)) {
+                const original = candidate.sendMessageToServer
+                const wrapped = (...args: unknown[]): unknown => {
+                    const result = original.apply(candidate, args)
+                    const message = args[0]
+                    if (isGuiParameterUpdate(message)) {
+                        const info = this.parameters_info[message.id]
+                        if (info) {
+                            const value = message.normalized ? info.denormalize(message.value) : message.value
+                            if (value < info.minValue || value > info.maxValue) {
+                                console.warn(`Ignoring out-of-range GUI value for WAM parameter "${message.id}"`)
+                            } else {
+                                void wam.audioNode.setParameterValues({
+                                    [message.id]: { id: message.id, value, normalized: false },
+                                }).catch(error => {
+                                    console.error(`Unable to synchronize WAM GUI parameter "${message.id}"`, error)
+                                })
+                            }
+                        }
+                    }
+                    return result
+                }
+                candidate.sendMessageToServer = wrapped
+                connections.set(candidate, { original, wrapped })
+            }
+            for (const child of element.children) visit(child)
+            const shadowRoot = (element as HTMLElement).shadowRoot
+            if (shadowRoot) {
+                for (const child of shadowRoot.children) visit(child)
+            }
+        }
+        visit(gui)
+        return () => {
+            for (const [connection, { original, wrapped }] of connections) {
+                if (connection.sendMessageToServer !== wrapped) continue
+                connection.sendMessageToServer = original
+            }
+        }
+    }
 }

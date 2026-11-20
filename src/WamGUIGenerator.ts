@@ -1,5 +1,5 @@
 import { TransformNode } from "@babylonjs/core";
-import { WebAudioModule } from "@webaudiomodules/api";
+import { WebAudioModule, WamNode } from "@webaudiomodules/api";
 import { ControlMap } from "./control/ControlMap.ts";
 import { MOValue } from "./observable/collections/OValue.ts";
 import { Control, ControlEnv, ControlFactory, ControlHost, ControlType } from "./control/Control.ts";
@@ -11,6 +11,8 @@ import { normalizeWamGuiScene } from "./descriptor/WamGuiScene.ts";
 import type { WamGuiSceneDocument } from "./descriptor/WamGuiScene.ts";
 import { DEFAULT_FACE_TRANSFORM, normalizeFaceTransform } from "./utils/visual/faceTransform.ts";
 import type { FaceTransform } from "./utils/visual/faceTransform.ts";
+import { SceneRuntime } from "./scene/SceneRuntime.ts";
+import { createWamSceneAdapter, readWamParameterMetadata } from "./scene/WamSceneAdapter.ts";
 
 // @ts-ignore
 window.WAMExtensions ??= {}
@@ -77,6 +79,8 @@ export class WamGUIGenerator{
     private faceTransformExplicit = false
     private faceTransformEdited = false
     private loadingFaceTransform = false
+    private sceneRuntime: SceneRuntime|null = null
+    private sceneRuntimeRefresh = 0
     readonly pad_outline_width = this.pad_decoration.outline_width
     readonly pad_outline_color = this.pad_decoration.outline_color
     readonly modifier = this.pad_decoration.modifier
@@ -108,6 +112,12 @@ export class WamGUIGenerator{
             const pad_node = this.pad_node = visual.node
             pad_node.parent = root
             this.disposables.push(visual.dispose)
+            this.disposables.push(this.scene_document.link(({to}) => {
+                pad_node.setEnabled(to === null)
+            }))
+            this.disposables.push(this.scene_document.link(({to}) => {
+                void this.refreshSceneRuntime(root.getScene(), to)
+            }))
 
             const updateSize = ()=>{
                 const { width, height } = this.getBodyWorldDimensions()
@@ -373,6 +383,40 @@ export class WamGUIGenerator{
         }
     }
 
+    private async refreshSceneRuntime(scene: import("@babylonjs/core").Scene, document: WamGuiSceneDocument|null): Promise<void> {
+        const refresh = ++this.sceneRuntimeRefresh
+        this.sceneRuntime?.dispose()
+        this.sceneRuntime = null
+        if(this.host.sceneRuntime === false) return
+        if(document === null) return
+
+        try{
+            if(!this.host.wam){
+                this.sceneRuntime = SceneRuntime.create(
+                    { schema_version: 2, required_features: ["wam3dgenerator.scene-graph.v1"], scene: document, controls: [] },
+                    { scene, supportedFeatures: ["wam3dgenerator.scene-graph.v1"] },
+                )
+            }else{
+                const node = this.host.wam.audioNode as WamNode
+                const adapter = createWamSceneAdapter(node)
+                const parameters = await readWamParameterMetadata(node)
+                if(refresh !== this.sceneRuntimeRefresh) return
+                this.sceneRuntime = SceneRuntime.create(
+                    { schema_version: 2, required_features: ["wam3dgenerator.scene-graph.v1"], scene: document, controls: [] },
+                    {
+                        scene,
+                        supportedFeatures: ["wam3dgenerator.scene-graph.v1"],
+                        wam: adapter,
+                        parameters,
+                    },
+                )
+                await this.sceneRuntime.initialize()
+            }
+        }catch(error){
+            console.error("Unable to create the Pro54/3D scene runtime", error)
+        }
+    }
+
     /**
      * Free the resource useful for editing the GUI.
      * The controls should not be modified after this call.
@@ -383,6 +427,9 @@ export class WamGUIGenerator{
     }
 
     dispose(){
+        ++this.sceneRuntimeRefresh
+        this.sceneRuntime?.dispose()
+        this.sceneRuntime = null
         this.pad_element?.remove()
         this.pad_node?.dispose()
         this.disposables.forEach(it=>it())

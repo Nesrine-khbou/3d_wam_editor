@@ -16,6 +16,7 @@ globalThis.FontFace ??= class {
 
 const {
     SceneComponentRuntime,
+    createSceneComponentContract,
     validateSceneComponentBinding,
     normalizeWamGuiScene,
     WAM_GUI_SCENE_COORDINATE_SYSTEM,
@@ -95,6 +96,29 @@ test("component runtime supports bidirectional updates without feedback loops an
     runtime.dispose();
     listener?.(0.9);
     assert.equal(runtime.normalizedValue, 0.2);
+});
+
+test("descriptor interaction poses reach the runtime's visual pose callback", async () => {
+    const poses = [];
+    const interaction = {
+        behavior: "rotary",
+        pivot: [0, 0, 0],
+        axis: [0, 0, 1],
+        rest_pose: { rotation: [0, 0, 0] },
+        min_pose: { rotation: [0, 0, -1] },
+        max_pose: { rotation: [0, 0, 1] },
+        input_mapping: { mode: "angular", sensitivity: 1 },
+        binding: binding(),
+    };
+    const runtime = new SceneComponentRuntime(
+        createSceneComponentContract(interaction),
+        { readParameter: () => 0, writeParameter: () => {} },
+        { onValueChange: (value, pose) => poses.push({ value, pose }) },
+    );
+
+    await runtime.setNormalizedValue(0.75);
+
+    assert.deepEqual(poses, [{ value: 0.75, pose: { position: undefined, rotation: [0, 0, 0.5], scale: undefined } }]);
 });
 
 test("momentary and display behaviors handle events and remain safe when targets are absent", async () => {

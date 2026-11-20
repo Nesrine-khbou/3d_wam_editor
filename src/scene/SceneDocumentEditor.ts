@@ -8,6 +8,8 @@ import type {
     SceneNode,
     SceneMaterial,
     SceneAsset,
+    SceneComponentBinding,
+    SceneInteractionBehavior,
     ScenePrimitiveNode,
     ScenePrimitiveType,
     SceneVisualNode,
@@ -182,6 +184,59 @@ export class SceneDocumentEditor {
         });
         this.selectedIds = [id];
         return id;
+    }
+
+    addInteractive(
+        name: string,
+        behavior: SceneInteractionBehavior = "rotary",
+        parentId: string | null = null,
+        binding: SceneComponentBinding | null = null,
+    ): string {
+        const document = this.requireDocument();
+        if (parentId !== null && this.requireNode(document, parentId).kind !== "group") {
+            throw new TypeError(`Interactive parent "${parentId}" must be a group node`);
+        }
+        const id = this.uniqueId(document);
+        this.update(current => {
+            current.nodes.push({
+                id,
+                name: name.trim() || "Interactive control",
+                kind: "interactive",
+                parent: parentId,
+                transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+                pivot: [0, 0, 0],
+                visible: true,
+                locked: false,
+                interaction: {
+                    behavior,
+                    pivot: [0, 0, 0],
+                    axis: behavior === "rotary" ? [0, 0, 1] : [1, 0, 0],
+                    rest_pose: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
+                    min_pose: behavior === "rotary"
+                        ? { rotation: [0, 0, -2.356194] }
+                        : { position: [0, 0, 0], rotation: [0, 0, 0] },
+                    max_pose: behavior === "rotary"
+                        ? { rotation: [0, 0, 2.356194] }
+                        : { position: [0.02, 0, 0], rotation: [0, 0, 0] },
+                    input_mapping: {
+                        mode: behavior === "rotary" ? "angular" : behavior === "toggle" || behavior === "momentary" ? "button" : "axis",
+                        sensitivity: 1,
+                    },
+                    ...(binding === null ? {} : { binding }),
+                },
+            });
+        });
+        this.selectedIds = [id];
+        return id;
+    }
+
+    setInteractionBinding(nodeId: string, binding: SceneComponentBinding | null): void {
+        this.update(document => {
+            const node = this.requireNode(document, nodeId);
+            if (node.kind !== "interactive") throw new TypeError(`Scene node "${nodeId}" is not interactive`);
+            if (binding === null) delete node.interaction.binding;
+            else node.interaction.binding = structuredClone(binding);
+        });
     }
 
     addAsset(asset: SceneAsset): void {

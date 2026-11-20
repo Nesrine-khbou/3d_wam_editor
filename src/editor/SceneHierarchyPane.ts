@@ -1,4 +1,5 @@
 import type { WamGUIGenerator } from "../WamGUIGenerator.ts";
+import type { OValue } from "../observable/collections/OValue.ts";
 import type { GroupPanelPartInitParameters } from "dockview-core";
 import type { WamGui3DPane } from "./WamGui3DPane.ts";
 import { html } from "../utils/doc.ts";
@@ -9,7 +10,7 @@ import {
     type SceneTransformKind,
     type SceneTransformSpace,
 } from "../scene/SceneDocumentEditor.ts";
-import type { SceneAsset, SceneMaterial, SceneMaterialTextures, SceneNode, ScenePrimitiveType, SceneTextureReference, SceneVector3, WamGuiSceneDocument } from "../descriptor/WamGuiScene.ts";
+import type { SceneAsset, SceneComponentBinding, SceneInteractionBehavior, SceneMaterial, SceneMaterialTextures, SceneNode, ScenePrimitiveType, SceneTextureReference, SceneVector3, WamGuiSceneDocument } from "../descriptor/WamGuiScene.ts";
 import type { SceneMaterialAssetSource } from "../scene/SceneMaterialRenderer.ts";
 import { collectSceneDiagnostics, type SceneDiagnostic } from "../scene/SceneDiagnostics.ts";
 
@@ -23,12 +24,13 @@ type SceneCommandRunner = <R>(label: string, operation: () => R | Promise<R>) =>
 
 export class SceneHierarchyPane {
     readonly element = html.a`<div class="scene-hierarchy"></div>`;
-    private readonly generator: WamGUIGenerator;
+    private readonly generators: OValue<WamGUIGenerator>;
+    private generator: WamGUIGenerator;
     private readonly viewport: WamGui3DPane;
     private readonly history: SceneEditHistory;
     private readonly runHistoryCommand: SceneCommandRunner;
     private readonly editor: SceneDocumentEditor;
-    private readonly unsubscribe: () => void;
+    private unsubscribe: () => void;
     private selectedId: string | null = null;
     private transformKind: SceneTransformKind = "position";
     private transformSpace: SceneTransformSpace = "local";
@@ -42,12 +44,13 @@ export class SceneHierarchyPane {
     private treeSize = 35;
 
     constructor(
-        generator: WamGUIGenerator,
+        generators: OValue<WamGUIGenerator>,
         viewport: WamGui3DPane,
         history: SceneEditHistory,
         runHistoryCommand: SceneCommandRunner,
     ) {
-        this.generator = generator;
+        this.generators = generators;
+        this.generator = generators.value;
         this.viewport = viewport;
         this.history = history;
         this.runHistoryCommand = runHistoryCommand;
@@ -55,12 +58,21 @@ export class SceneHierarchyPane {
             read: () => this.generator.scene_document.value,
             write: document => { this.generator.scene_document.value = document; },
         });
-        this.unsubscribe = generator.scene_document.link(() => this.render());
+        this.unsubscribe = this.generator.scene_document.link(() => this.render());
+        generators.link(({ to }) => this.setGenerator(to));
         this.viewport.setSceneSnapSettings(this.snapSettings);
     }
 
     dispose(): void {
         this.unsubscribe();
+    }
+
+    private setGenerator(generator: WamGUIGenerator): void {
+        this.unsubscribe();
+        this.generator = generator;
+        this.selectedId = null;
+        this.unsubscribe = generator.scene_document.link(() => this.render());
+        this.render();
     }
 
     init(_: GroupPanelPartInitParameters): void {}
@@ -120,6 +132,18 @@ export class SceneHierarchyPane {
         }), !sceneDocument);
         this.addButton(primitiveControls, "Add text", () => this.command("Add text visual", () => {
             this.selectedId = this.editor.addTextVisual(this.selectedGroupId(sceneDocument));
+            this.editor.select([this.selectedId]);
+            this.render();
+            this.viewport.fitScene();
+        }), !sceneDocument);
+        this.addButton(primitiveControls, "Add rotary", () => this.command("Add rotary control", () => {
+            this.selectedId = this.editor.addInteractive("Rotary control", "rotary", this.selectedGroupId(sceneDocument));
+            this.editor.select([this.selectedId]);
+            this.render();
+            this.viewport.fitScene();
+        }), !sceneDocument);
+        this.addButton(primitiveControls, "Add toggle", () => this.command("Add toggle control", () => {
+            this.selectedId = this.editor.addInteractive("Toggle control", "toggle", this.selectedGroupId(sceneDocument));
             this.editor.select([this.selectedId]);
             this.render();
             this.viewport.fitScene();
@@ -377,6 +401,63 @@ export class SceneHierarchyPane {
             text.addEventListener("change", () => this.command("Edit visual text", () =>
                 this.editor.setVisualText(node.id, text.value)));
             inspector.appendChild(this.labeled("Text", text));
+        }
+        if (node.kind === "interactive") {
+            const interactionHeading = html.a`<h3>WAM interaction</h3>`;
+            inspector.appendChild(interactionHeading);
+            const behavior = document.createElement("select");
+            for (const value of ["rotary", "slider", "toggle", "momentary", "multi_position", "display"] as SceneInteractionBehavior[]) {
+                const option = document.createElement("option");
+                option.value = value;
+                option.textContent = value.replaceAll("_", " ");
+                behavior.appendChild(option);
+            }
+            behavior.value = node.interaction.behavior;
+            behavior.setAttribute("aria-label", "Interactive behavior");
+            behavior.addEventListener("change", () => this.command("Set interactive behavior", () => {
+                const document = this.generator.scene_document.value;
+                if (!document) return;
+                const selected = document.nodes.find(candidate => candidate.id === node.id);
+                if (!selected || selected.kind !== "interactive") return;
+                selected.interaction.behavior = behavior.value as SceneInteractionBehavior;
+                this.generator.scene_document.value = structuredClone(document);
+            }));
+            inspector.appendChild(this.labeled("Behavior", behavior));
+
+            const bindingSummary = html.a`<p class="scene-hierarchy__help" role="status"></p>`;
+            const binding = node.interaction.binding;
+            bindingSummary.textContent = binding
+                ? `Bound to ${binding.label || node.name} · ${binding.endpoint_id} · ${binding.mapping?.minimum ?? "?"}–${binding.mapping?.maximum ?? "?"}`
+                : "No WAM parameter is bound to this control.";
+            inspector.appendChild(bindingSummary);
+
+            const endpoint = document.createElement("input");
+            endpoint.type = "text";
+            endpoint.value = node.interaction.binding?.endpoint_id ?? "";
+            endpoint.setAttribute("aria-label", "WAM parameter endpoint ID");
+            endpoint.title = "Enter the exact endpoint ID reported by the loaded WAM.";
+            const commitBinding = (): void => {
+                const endpointId = endpoint.value.trim();
+                if (!endpointId) {
+                    this.command("Clear WAM binding", () => this.editor.setInteractionBinding(node.id, null));
+                    return;
+                }
+                const binding: SceneComponentBinding = {
+                    endpoint_id: endpointId,
+                    endpoint_type: "parameter",
+                    label: node.name,
+                    mapping: {
+                        minimum: 0,
+                        maximum: node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary" ? 1 : 100,
+                        step: node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary" ? 1 : 0,
+                        default: node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary" ? 0 : 50,
+                        clamp: "clamp",
+                    },
+                };
+                this.command("Bind WAM parameter", () => this.editor.setInteractionBinding(node.id, binding));
+            };
+            endpoint.addEventListener("change", commitBinding);
+            inspector.appendChild(this.labeled("Parameter ID", endpoint));
         }
         if (node.kind === "primitive") {
             const geometryHeading = html.a`<h3>Primitive geometry</h3>`;

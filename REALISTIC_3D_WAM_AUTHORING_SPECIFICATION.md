@@ -22,6 +22,44 @@ The current editor has:
 
 It does **not** currently provide a general 3D scene graph, arbitrary imported model editing, authored PBR materials, per-part pivots, custom control meshes, or a model-component-to-WAM-binding workflow. A face texture and positioned widgets cannot replace those capabilities.
 
+### How V2 and V3 fit together
+
+V2 and V3 are two layers of the same authoring system, not two versions of the same
+object:
+
+- **V2 is the legacy WAM GUI layer.** The `WamGUIGenerator` owns the pad/body
+  appearance and normalized control rectangles. The same control definition can
+  render to the 2D editor and to Babylon.js, and its parameter-field settings
+  connect it to WAM endpoints. The pad's aspect ratio describes the proportions
+  of that design surface; it is not a 3D model and it is not a WAM parameter.
+- **V3 is the scene-authoring layer.** An optional `scene` document adds stable
+  hierarchy nodes, transforms, primitives/imported assets, materials and
+  interactive-component contracts. It describes authored 3D parts such as a
+  body, a knob assembly or a switch, rather than replacing the V2 pad.
+- **The bridge is the descriptor and shared Babylon.js scene.** A V2 descriptor
+  remains valid without a `scene`. When a `scene` is present, it is saved beside
+  the V2 fields, loaded by the same generator, and rendered in the same 3D
+  scene as the legacy pad and controls. V2 controls continue to be useful for
+  conventional parameter widgets; V3 nodes are useful when the visual part
+  itself needs authored geometry, hierarchy, pivot or material data.
+- **A V3 node is not automatically bound just because it is visible.** Its
+  `interaction.binding` must identify a declared WAM endpoint and its behavior
+  must define how a value moves or rotates the part. Without that contract, a
+  primitive or imported mesh is only visual geometry. This is intentionally
+  separate from the V2 pad aspect ratio and from V2 widget rectangles.
+- **Scale has two meanings and must not be mixed.** V2 `aspect_ratio` controls
+  width-to-height proportions and V2 normalized rectangles control layout.
+  V2 `world_width` converts that layout into Babylon.js dimensions when enabled.
+  V3 node transforms and geometry use the scene coordinate/unit convention.
+  The V2 body can therefore provide a backdrop while V3 parts are placed on or
+  around it; changing the V2 aspect ratio does not infer or resize an imported
+  V3 model.
+
+The current implementation is incremental: the scene document validation,
+hierarchy editor, primitive/material tooling, asset pipeline and component
+runtime contracts exist, while imported-mesh display and full editor-side
+component binding still require the corresponding runtime/editor integration.
+
 ## 3. Goals
 
 1. Make the actual body, panel details, and controls 3D geometry. Keep reference overlays strictly editor-only.

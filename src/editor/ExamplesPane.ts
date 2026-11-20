@@ -44,21 +44,27 @@ export class ExamplesPane implements IContentRenderer{
             ;(async()=>{
                 const icon = html.a`<div class="-icon"></div>`
                 icon.style.contain="strict"
-                const gui = await WamGUIGenerator.create({html:{
-                    root: icon,
-                    ...DEFAULT_CONTROL_CONTEXT_TARGET,
-                }})
-                await gui.load(code as WamGUICode,controls)
-                let entry = list.appendChild(html.a`
+                const entry = list.appendChild(html.a`
                     <li value="${key}">
                         ${icon}
                         <span class="-label">${key}</span>
                     </li>
                 `)
                 entry.onclick = ()=> {
-                    void this.load(code as WamGUICode).catch(error => console.error("Unable to load example", error))
+                    void this.load(code as WamGUICode).catch(error => {
+                        console.error(`Unable to load example "${key}"`, error)
+                    })
                 }
-                list.appendChild(entry)
+                const gui = await WamGUIGenerator.create({html:{
+                    root: icon,
+                    ...DEFAULT_CONTROL_CONTEXT_TARGET,
+                }})
+                try{
+                    await gui.load(code as WamGUICode,controls)
+                }catch(error){
+                    icon.textContent = "3D"
+                    console.error(`Unable to render example preview "${key}"`, error)
+                }
             })()
         }
     }

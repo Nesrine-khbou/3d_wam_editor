@@ -17,6 +17,7 @@ import { DECORATION_IMAGES } from "./utils/visual/Decoration.ts"
 import { CSettingsValues } from "./control/controls/settings/settings.ts"
 import { ExamplesPane } from "./editor/ExamplesPane.ts"
 import example_json from "./examples.json"
+import { Pro54Example } from "./examples/pro54.ts"
 import { AutoLayoutPane } from "./editor/AutoLayoutPane.ts"
 import { Test2DPane } from "./editor/Test2DPane.ts"
 import { ControlFactory, ControlType } from "./control/Control.ts"
@@ -28,6 +29,7 @@ import { WamThumbnailReference } from "./utils/thumbnail-reference.ts"
 import { DesignWorkspacePane } from "./editor/DesignWorkspacePane.ts"
 import { DocumentHistory, DocumentHistoryState, HistoryCommandRunner } from "./editor/DocumentHistory.ts"
 import { SceneHierarchyPane } from "./editor/SceneHierarchyPane.ts"
+import { createWamSceneAdapter, readWamParameterMetadata } from "./scene/WamSceneAdapter.ts"
 
 let audioContext: AudioContext
 let host: string
@@ -43,6 +45,19 @@ const wam_loader = new WamLoaderPane(host!!,audioContext!!)
 const thumbnail_reference = new WamThumbnailReference(wam_loader.wam, wam_loader.url)
 const view_3d = new WamGui3DPane()
 const editor = new WamEditorPane(wam_loader.wam, view_3d.container, thumbnail_reference)
+wam_loader.wam.observable.register(async ({ to }) => {
+    if (!to) {
+        view_3d.setSceneComponentAdapter(null)
+        return
+    }
+    try {
+        const adapter = createWamSceneAdapter(to.audioNode)
+        const parameters = await readWamParameterMetadata(to.audioNode)
+        if (wam_loader.wam.value === to) view_3d.setSceneComponentAdapter(adapter, parameters)
+    } catch (error) {
+        console.error("Unable to connect the 3D scene controls to the loaded WAM", error)
+    }
+})
 wam_loader.wam.observable.register(() => documentHistory.reset())
 let refreshHistoryButtons = (): void => {}
 let historyState: DocumentHistoryState = {
@@ -82,7 +97,7 @@ const wampad = new WamPadPane(
 )
 const workspace = new DesignWorkspacePane(editor, view_3d)
 const scene_hierarchy = new SceneHierarchyPane(
-    editor.gui_generator.value,
+    editor.gui_generator,
     view_3d,
     documentHistory,
     runHistoryCommand,
@@ -90,7 +105,7 @@ const scene_hierarchy = new SceneHierarchyPane(
 const load_save = new LoadSavePane(editor.gui_generator, wam_loader.url, controls, runHistoryCommand)
 const images = new ImagesPane(DECORATION_IMAGES)
 const examples = new ExamplesPane(
-    example_json as any,
+    { "Pro54 3D": Pro54Example, ...(example_json as any) },
     editor.gui_generator,
     wam_loader.url,
     controls,
@@ -105,6 +120,8 @@ const autolayout = new AutoLayoutPane(
 )
 const test2d = new Test2DPane(editor.gui_generator)
 const keyboard = new OneWamPane(audioContext!!, host!!, "https://mainline.i3s.unice.fr/wam2/packages/VirtualMidiKeyboardNoSound/src/index.js", wam_loader.wam)
+keyboard.onKeyboardNoteChange = (note, pressed) => view_3d.setKeyboardNoteFromWam(note, pressed)
+view_3d.onKeyboardNoteChange = (note, pressed) => keyboard.setKeyboardNoteState(note, pressed)
 const debug = new DebugPane(editor.gui_generator)
 const audioTest = new AudioTestPane(audioContext!!, wam_loader.wam)
 
@@ -400,7 +417,7 @@ const api = createDockview(container, options)
 /* */
 
 
-const default_layout = {"grid":{"root":{"type":"branch","data":[{"type":"branch","data":[{"type":"leaf","data":{"views":["selector"],"activeView":"selector","id":"left"},"size":386},{"type":"leaf","data":{"views":["settings","images","examples"],"activeView":"settings","id":"1"},"size":385.20001220703125}],"size":384},{"type":"branch","data":[{"type":"leaf","data":{"views":["editor_toolbar"],"activeView":"editor_toolbar","id":"center"},"size":100},{"type":"leaf","data":{"views":["workspace"],"activeView":"workspace","id":"2"},"size":671.2000122070312}],"size":689},{"type":"branch","data":[{"type":"branch","data":[{"type":"leaf","data":{"views":["wam"],"activeView":"wam","id":"right"},"size":254},{"type":"leaf","data":{"views":["wampad","load_save","scene_hierarchy"],"activeView":"wampad","id":"4"},"size":209}],"size":386},{"type":"leaf","data":{"views":["autolayout"],"activeView":"autolayout","id":"3"},"size":385.20001220703125}],"size":463}],"size":771.2000122070312},"width":1536,"height":771.2000122070312,"orientation":"HORIZONTAL"},"panels":{"selector":{"id":"selector","contentComponent":"selector","title":"Controls"},"editor_toolbar":{"id":"editor_toolbar","contentComponent":"editor_toolbar","title":"Editor Toolbar","maximumHeight":50},"wam":{"id":"wam","contentComponent":"wam_loader","title":"Web Audio Module"},"settings":{"id":"settings","contentComponent":"settings","title":"Settings"},"images":{"id":"images","contentComponent":"images","title":"Images"},"examples":{"id":"examples","contentComponent":"examples","title":"Examples"},"workspace":{"id":"workspace","contentComponent":"workspace","title":"2D / 3D Workspace"},"autolayout":{"id":"autolayout","contentComponent":"autolayout","title":"Auto Layout"},"wampad":{"id":"wampad","contentComponent":"wampad","title":"Pad"},"load_save":{"id":"load_save","contentComponent":"load_save","title":"Load/Save"},"scene_hierarchy":{"id":"scene_hierarchy","contentComponent":"scene_hierarchy","title":"Scene Hierarchy"}},"activeGroup":"center"}
+const default_layout = {"grid":{"root":{"type":"branch","data":[{"type":"branch","data":[{"type":"leaf","data":{"views":["selector"],"activeView":"selector","id":"left"},"size":386},{"type":"leaf","data":{"views":["settings","images","examples"],"activeView":"examples","id":"1"},"size":385.20001220703125}],"size":384},{"type":"branch","data":[{"type":"leaf","data":{"views":["editor_toolbar"],"activeView":"editor_toolbar","id":"center"},"size":100},{"type":"leaf","data":{"views":["workspace"],"activeView":"workspace","id":"2"},"size":671.2000122070312}],"size":689},{"type":"branch","data":[{"type":"branch","data":[{"type":"leaf","data":{"views":["wam"],"activeView":"wam","id":"right"},"size":254},{"type":"leaf","data":{"views":["wampad","load_save","scene_hierarchy"],"activeView":"wampad","id":"4"},"size":209}],"size":386},{"type":"leaf","data":{"views":["autolayout"],"activeView":"autolayout","id":"3"},"size":385.20001220703125}],"size":463}],"size":771.2000122070312},"width":1536,"height":771.2000122070312,"orientation":"HORIZONTAL"},"panels":{"selector":{"id":"selector","contentComponent":"selector","title":"Controls"},"editor_toolbar":{"id":"editor_toolbar","contentComponent":"editor_toolbar","title":"Editor Toolbar","maximumHeight":50},"wam":{"id":"wam","contentComponent":"wam_loader","title":"Web Audio Module"},"settings":{"id":"settings","contentComponent":"settings","title":"Settings"},"images":{"id":"images","contentComponent":"images","title":"Images"},"examples":{"id":"examples","contentComponent":"examples","title":"Examples"},"workspace":{"id":"workspace","contentComponent":"workspace","title":"2D / 3D Workspace"},"autolayout":{"id":"autolayout","contentComponent":"autolayout","title":"Auto Layout"},"wampad":{"id":"wampad","contentComponent":"wampad","title":"Pad"},"load_save":{"id":"load_save","contentComponent":"load_save","title":"Load/Save"},"scene_hierarchy":{"id":"scene_hierarchy","contentComponent":"scene_hierarchy","title":"Scene Hierarchy"}},"activeGroup":"center"}
 const layoutStorageKey = "wam3dgenerator-dockview-layout-v2"
 let savedLayout: unknown = null
 try {
@@ -409,9 +426,32 @@ try {
 } catch(error) {
     console.error("Unable to restore the saved editor layout; using the default layout", error)
 }
+function activateExamplesTab(layout: unknown): unknown {
+    if (!layout || typeof layout !== "object") return layout
+    const root = layout as {
+        grid?: {
+            root?: unknown
+        }
+    }
+    const visit = (value: unknown): void => {
+        if (!value || typeof value !== "object") return
+        const record = value as Record<string, unknown>
+        if (Array.isArray(record.data)) {
+            record.data.forEach(visit)
+        } else if (record.data && typeof record.data === "object") {
+            const data = record.data as Record<string, unknown>
+            if (Array.isArray(data.views) && data.views.includes("examples")) {
+                data.activeView = "examples"
+            }
+            visit(record.data)
+        }
+    }
+    if (root.grid?.root) visit(root.grid.root)
+    return layout
+}
 if(savedLayout){
     try {
-        api.fromJSON(savedLayout as any)
+        api.fromJSON(activateExamplesTab(savedLayout) as any)
     } catch(error) {
         console.error("The saved editor layout is invalid; using the default layout", error)
         api.fromJSON(default_layout as any)

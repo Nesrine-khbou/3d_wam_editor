@@ -3,6 +3,7 @@ import { html } from "../utils/doc.ts";
 import { AbstractMesh, TransformNode } from "@babylonjs/core";
 import { MOValue, OValue } from "../observable/collections/OValue.ts";
 import { WamGUIGenerator } from "../WamGUIGenerator.ts";
+import controls from "../control/controls.ts";
 import { Selector } from "../gui/Selector.ts";
 import { ControlMap } from "../control/ControlMap.ts";
 import { OSource } from "../observable/source/OSource.ts";
@@ -28,6 +29,8 @@ export class WamEditorPane implements IContentRenderer{
     private marquee = html.a`<div class="selection-marquee" aria-hidden="true"></div>`
     private faceTransformOverlay = document.createElementNS("http://www.w3.org/2000/svg", "svg")
     private showFaceTransformOverlay = false
+    private readonly widgetNodeContainer: TransformNode | null
+    private sceneVisibilityDisposer: (() => void) | null = null
     private referenceOverlayDisposables: (() => void)[] = []
     private gridSettings = { visible: false, snapEnabled: false, spacing: 0.05 }
     onSnapFeedback: (source: SnapSource) => void = () => {}
@@ -100,14 +103,37 @@ export class WamEditorPane implements IContentRenderer{
         const html: ControlContextTarget<HTMLElement,HTMLElement> = {
             root: this.container,
             ...DEFAULT_CONTROL_CONTEXT_TARGET,
+            defineField: ({ id, target, getLabel }) => {
+                const label = `${getLabel()} (${id})`
+                for (const element of target) {
+                    element.title = label
+                    element.setAttribute("aria-label", label)
+                    element.dataset.parameterId = id
+                }
+            },
         }
 
-        const babylonjs: ControlContextTarget<TransformNode,AbstractMesh>|undefined = node_container ? {
-            root: node_container,
+        this.widgetNodeContainer = node_container
+            ? new TransformNode("legacy_widget_preview", node_container.getScene())
+            : null
+        if (this.widgetNodeContainer && node_container) this.widgetNodeContainer.parent = node_container
+
+        const babylonjs: ControlContextTarget<TransformNode,AbstractMesh>|undefined = this.widgetNodeContainer ? {
+            root: this.widgetNodeContainer,
             ...DEFAULT_CONTROL_CONTEXT_TARGET,
+            defineField: ({ id, target, getLabel }) => {
+                for (const mesh of target) {
+                    mesh.metadata = {
+                        ...(mesh.metadata ?? {}),
+                        wamParameterId: id,
+                        wamParameterLabel: getLabel(),
+                    }
+                }
+            },
         } : undefined 
 
-        this.gui_generator = new MOValue(WamGUIGenerator.create({wam:wam.value??undefined, html, babylonjs}))
+        this.gui_generator = new MOValue(WamGUIGenerator.create({wam:wam.value??undefined, sceneRuntime:false, html, babylonjs}))
+        this.syncWidgetPreviewVisibility(this.gui_generator.value)
         this.attachReferenceOverlay(this.gui_generator.value)
         this.container.appendChild(this.grid_overlay)
         this.container.appendChild(this.marquee)
@@ -132,11 +158,24 @@ export class WamEditorPane implements IContentRenderer{
             if(image) image.style.opacity = to.toString()
         })
 
-        wam.observable.register(({})=>{
-            console.trace()
-            this.gui_generator.value.dispose()
-            this.gui_generator.value = WamGUIGenerator.create({wam:wam.value??undefined, html, babylonjs})
-            this.attachReferenceOverlay(this.gui_generator.value)
+        wam.observable.register(({to})=>{
+            const previous = this.gui_generator.value
+            let descriptor
+            try {
+                descriptor = previous.save(controls)
+            } catch (error) {
+                console.error("Unable to preserve the current WAM design while reconnecting", error)
+            }
+            previous.dispose()
+            const generator = WamGUIGenerator.create({wam:to??undefined, sceneRuntime:false, html, babylonjs})
+            this.gui_generator.value = generator
+            this.syncWidgetPreviewVisibility(generator)
+            this.attachReferenceOverlay(generator)
+            if (descriptor) {
+                void generator.load(descriptor, controls).catch(error => {
+                    console.error("Unable to restore the current WAM design after reconnecting", error)
+                })
+            }
         })
         
         this.selector = new Selector<{element:HTMLElement,infos:ReturnType<ControlMap['get']>}>(
@@ -189,6 +228,15 @@ export class WamEditorPane implements IContentRenderer{
         this.container.addEventListener("mousedown", this.onCanvasMouseDown)
         window.addEventListener("mousemove", this.onMarqueeMouseMove)
         window.addEventListener("mouseup", this.onMarqueeMouseUp)
+    }
+
+    private syncWidgetPreviewVisibility(generator: WamGUIGenerator): void {
+        this.sceneVisibilityDisposer?.()
+        const updateVisibility = (): void => {
+            this.widgetNodeContainer?.setEnabled(generator.scene_document.value === null)
+        }
+        updateVisibility()
+        this.sceneVisibilityDisposer = generator.scene_document.observable.add(updateVisibility)
     }
 
     get selectionCount(): number {
@@ -381,6 +429,9 @@ export class WamEditorPane implements IContentRenderer{
         this.container.removeEventListener("mousedown", this.onCanvasMouseDown)
         window.removeEventListener("mousemove", this.onMarqueeMouseMove)
         window.removeEventListener("mouseup", this.onMarqueeMouseUp)
+        this.sceneVisibilityDisposer?.()
+        this.sceneVisibilityDisposer = null
+        this.widgetNodeContainer?.dispose()
         this.referenceOverlayDisposables.forEach(dispose => dispose())
         this.referenceOverlayDisposables = []
         this.grid_overlay.remove()

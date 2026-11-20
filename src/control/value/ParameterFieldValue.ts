@@ -1,4 +1,4 @@
-import { WamParameterInfo, WebAudioModule } from "@webaudiomodules/api";
+import { WamParameterData, WamParameterInfo, WebAudioModule } from "@webaudiomodules/api";
 import { FieldValue, FieldValueFactory } from "./FieldValue.ts";
 import { stringifyWamParameter } from "../../utils/wam.ts";
 
@@ -8,12 +8,24 @@ export class ParameterFieldValue implements FieldValue{
     private value = 0
 
     private timeout: any
+    private readonly automationHandler = (event: Event): void => {
+        const eventDetail = (event as CustomEvent<WamParameterData & { data?: WamParameterData }>).detail
+        // WAM automation events carry the parameter payload in event.detail.data.
+        // Keep accepting flat payloads for compatible hosts and older test doubles.
+        const detail = eventDetail.data ?? eventDetail
+        if (detail.id !== this.info.id || !Number.isFinite(detail.value)) return
+        const value = detail.normalized ? this.info.denormalize(detail.value) : detail.value
+        if (value === this.value) return
+        this.value = value
+        this.onChange(value)
+    }
 
     constructor(
         private wam: WebAudioModule,
         private info: WamParameterInfo,
         private onChange: (value: number) => void,
     ){
+        wam.audioNode.addEventListener("wam-automation", this.automationHandler)
         const control = this
         this.timeout = setTimeout(async function timeout(){
             const newvalues = (await wam.audioNode.getParameterValues(false, info.id))
@@ -60,6 +72,7 @@ export class ParameterFieldValue implements FieldValue{
     dispose(): void {
         clearTimeout(this.timeout)
         this.timeout = undefined
+        this.wam.audioNode.removeEventListener("wam-automation", this.automationHandler)
     }
 
     static Factory = class _ implements FieldValueFactory{

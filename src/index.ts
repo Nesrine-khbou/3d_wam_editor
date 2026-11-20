@@ -16,3 +16,4 @@ export * from "./scene/SceneMaterialRenderer.ts";
 export * from "./utils/thumbnail-reference.ts";
 export * from "./utils/visual/faceTransform.ts";
 export {default as examples} from "./examples.json";
+export { Pro54Example } from "./examples/pro54.ts";

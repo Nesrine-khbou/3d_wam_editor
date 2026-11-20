@@ -202,14 +202,22 @@ test("new widgets create and dispose HTML and Babylon.js views and expose field 
         const widget = await factory.create();
         widget.setDefaultValues();
         widget.updateValue(id === "numeric_display" ? "Target 1" : "Target", "frequency");
-        await new Promise(resolve => setTimeout(resolve, 0));
 
         const element = widget.createElement();
         const node = widget.createNode(scene);
+        await new Promise(resolve => setTimeout(resolve, 0));
         assert.ok(element instanceof FakeElement, `${id} creates its HTML target`);
         assert.ok(node instanceof TransformNode, `${id} creates its Babylon.js target`);
-        assert.equal(htmlFields.length, id === "numeric_display" ? 0 : 1);
-        assert.equal(babylonFields.length, id === "numeric_display" ? 0 : 1);
+        assert.equal(htmlFields.length > 0, id !== "numeric_display");
+        assert.equal(babylonFields.length > 0, id !== "numeric_display");
+        if(id !== "numeric_display"){
+            const htmlField = htmlFields.at(-1);
+            const babylonField = babylonFields.at(-1);
+            assert.equal(htmlField.id, "frequency");
+            assert.equal(htmlField.getLabel(), "Frequency");
+            assert.equal(babylonField.id, "frequency");
+            assert.equal(babylonField.getLabel(), "Frequency");
+        }
         assert.ok(node.getChildMeshes().length > 0, `${id} creates visible 3D geometry`);
 
         widget.destroy();

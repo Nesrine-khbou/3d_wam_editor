@@ -6,7 +6,7 @@ The deterministic fixture loader is `test/fixtures/legacy-examples.mjs`. It read
 
 ## Corpus Summary
 
-- 42 named examples; all include `wam_url`.
+- 41 named examples; all include `wam_url`.
 - 356 controls total, using 11 of the 13 registered control types.
 - Control-type totals: `grow_control` 99, `cursor_control` 46, `color_control` 45, `text` 41, `output_control` 41, `decoration` 40, `input_control` 28, `midi_input_control` 13, `hash_control` 1, `morph_control` 1, `midi_output_control` 1.
 - Registered types not present in the examples: `3d_joystick_control` and `jauge`.
@@ -58,7 +58,6 @@ Control types are listed as `type x count`. The final column lists each control'
 | Synth 101 | 31 | color_control x6, cursor_control x1, grow_control x18, midi_input_control x1, output_control x1, text x4 | `mixerPulse`, `mixerSaw`, `mixerSub`, `mixerNoise`, `filterFreq`, `filterRes`, `filterEnv`, `filterMod`, `filterKeyboard`, `envAttack`, `envTrigger`, `envDecay`, `envSustain`, `envRelease`, `vcaSource`, `portamentoMode`, `portamentoMode`, `lfoRate`, `lfoWaveform`, `oscRange`, `subRange`, `pwmSource`, `oscMod`, `pulseWidth`, `detune` |
 | Kool Verb | 4 | input_control x1, morph_control x1, output_control x1, text x1 | `/kbverb/feedback` |
 | Nylon Guitar | 7 | cursor_control x2, decoration x3, midi_input_control x1, output_control x1 | `/nylonGuitar/outGain`, `/nylonGuitar/pluckPosition` |
-| Micro 54 | 4 | cursor_control x1, midi_input_control x1, output_control x1, text x1 | `Program Change` |
 | Tiny Synth | 4 | hash_control x1, midi_input_control x1, output_control x1, text x1 | `Program Change` |
 | Random Note | 11 | decoration x3, grow_control x6, midi_output_control x1, text x1 | `pitchMin`, `pitchMax`, `velocityMax`, `velocityMin`, `length`, `pause` |
 | Drum | 6 | decoration x3, midi_input_control x1, output_control x1, text x1 | — |
@@ -67,7 +66,7 @@ Control types are listed as `type x count`. The final column lists each control'
 
 The descriptor contract is declared by `WamGUICode` and `WAMGuiInitCode` in `src/WamGUIGenerator.ts`.
 
-- Required root fields observed in all 42 examples: `aspect_ratio`, `bottom_color`, `controls`, `size`, `top_color`; the initializer extension adds `wam_url`.
+- Required root fields observed in all 41 examples: `aspect_ratio`, `bottom_color`, `controls`, `size`, `top_color`; the initializer extension adds `wam_url`.
 - Optional body fields: `face` (34 examples), `face_color` (26), `shape` (30), `outline_color` and `outline_width` (30 each), `modifier` and `modifier_strength` (19 each).
 - Observed body shapes: `rectangle` (16), `circle` (7), `hexagon` (2), `octagon` (2), `pentagon` (2), `triangle` (1); 12 examples omit `shape`.
 - Observed shape modifiers: `normal` (11), `down_wide` (5), `left_wide` (1), `thin` (1), `up_wide` (1); 23 examples omit modifier fields.

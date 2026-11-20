@@ -100,6 +100,8 @@ export interface ControlHost{
      * If null the control is just a display and not a functionnal parameter.
      */
     wam?: WebAudioModule
+    /** Mount the scene runtime. Editor previews set false to avoid duplicate scene roots. */
+    sceneRuntime?: boolean
 
     /** The 3d context */
     babylonjs?: ControlContextTarget<TransformNode,AbstractMesh>

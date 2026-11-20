@@ -808,8 +808,12 @@ h3{
 }
 
 .editor-grid{
-    z-index: 0;
-    opacity: .35;
+    z-index: 2;
+    opacity: .65;
+    border: 1px solid rgba(90, 160, 255, .75);
+    box-sizing: border-box;
+    background-repeat: repeat;
+    background-position: 0 0;
     background-image:
         linear-gradient(to right, rgba(90, 160, 255, .9) 1px, transparent 1px),
         linear-gradient(to bottom, rgba(90, 160, 255, .9) 1px, transparent 1px);

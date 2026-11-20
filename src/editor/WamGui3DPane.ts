@@ -8,6 +8,7 @@ import {
     GizmoManager,
     Mesh,
     MeshBuilder,
+    PointerEventTypes,
     Quaternion,
     Scene,
     StandardMaterial,
@@ -15,11 +16,19 @@ import {
     Vector3,
 } from "@babylonjs/core";
 import type { SceneTransform, WamGuiSceneDocument } from "../descriptor/WamGuiScene.ts";
+import type { SceneInteractiveNode } from "../descriptor/WamGuiScene.ts";
 import type { SceneSnapSettings, SceneTransformSpace } from "../scene/SceneDocumentEditor.ts";
 import { createScenePrimitiveMesh } from "../scene/ScenePrimitiveRenderer.ts";
 import { createSceneMaterial } from "../scene/SceneMaterialRenderer.ts";
 import type { SceneMaterialAssets } from "../scene/SceneMaterialRenderer.ts";
 import type { SceneMaterial, SceneVisualNode } from "../descriptor/WamGuiScene.ts";
+import {
+    SceneComponentRuntime,
+    createSceneComponentContract,
+    validateSceneComponentBinding,
+    type SceneComponentAdapter,
+    type SceneParameterMetadata,
+} from "../scene/SceneComponentRuntime.ts";
 
 
 export class WamGui3DPane implements IContentRenderer{
@@ -29,10 +38,16 @@ export class WamGui3DPane implements IContentRenderer{
     readonly camera: ArcRotateCamera
     engine: Engine
     scene: Scene
+    private readonly canvas: HTMLCanvasElement
     private gizmoManager: GizmoManager
     private readonly sceneNodes = new Map<string, TransformNode>()
     private readonly primitiveMeshes = new Map<string, Mesh>()
+    private readonly keyboardMeshes = new Map<number, Mesh>()
+    private readonly keyboardNoteSources = new Map<number, Set<"3d" | "wam">>()
     private readonly visualMeshes = new Map<string, Mesh>()
+    private readonly sceneComponents = new Map<string, SceneComponentRuntime>()
+    private componentAdapter: SceneComponentAdapter | null = null
+    private componentParameters: ReadonlyMap<string, SceneParameterMetadata> | null = null
     private materialAssets: SceneMaterialAssets = new Map()
     private readonly wiredGizmos = new WeakSet<object>()
     private sceneDocument: WamGuiSceneDocument | null = null
@@ -41,10 +56,19 @@ export class WamGui3DPane implements IContentRenderer{
     private onSceneTransformStart: (() => void) | null = null
     private onSceneTransformEnd: ((nodeId: string, transform: SceneTransform) => void) | null = null
     private renderLoopStarted = false
+    private sceneInteractionObserver: (() => void) | null = null
+    private activeInteractionNode: string | null = null
+    private activeKeyboardNote: number | null = null
+    onKeyboardNoteChange: (note: number, pressed: boolean) => void = () => {}
+    private interactionStartPointerX = 0
+    private interactionStartPointer = 0
+    private interactionStartRotation = 0
+    private interactionStartValue = 0
     declare key_handler: (e:KeyboardEvent)=>void
 
     constructor(){
         let canvas= html.a`<canvas width=500 height=500></canvas>` as HTMLCanvasElement
+        this.canvas = canvas
         this.element.appendChild(canvas)
 
         canvas.classList.add("container")
@@ -62,7 +86,7 @@ export class WamGui3DPane implements IContentRenderer{
         this.scene.createDefaultLight();
         this.scene.clearColor = new Color4(0,0,0,0)
     
-        this.camera = new ArcRotateCamera("camera", -Math.PI/2, Math.PI/3, 1.7, new Vector3(0,0,0), this.scene);
+        this.camera = new ArcRotateCamera("camera", Math.PI/2, Math.PI/3, 1.7, new Vector3(0,0,0), this.scene);
         this.camera.minZ = 0.05
         this.camera.wheelPrecision = 100
         this.camera.lowerRadiusLimit = 0.25
@@ -90,6 +114,7 @@ export class WamGui3DPane implements IContentRenderer{
                 gizmo.onDragEndObservable.add(() => this.finishSceneTransform())
             }
         })
+        this.setupSceneInteraction()
     }
 
     setSceneDocument(
@@ -98,6 +123,7 @@ export class WamGui3DPane implements IContentRenderer{
         onTransformStart: () => void,
         onTransformEnd: (nodeId: string, transform: SceneTransform) => void,
     ): void {
+        this.releaseKeyboardNote()
         this.sceneDocument = document
         this.selectedSceneNode = selectedNodeId
         this.onSceneTransformStart = onTransformStart
@@ -115,6 +141,7 @@ export class WamGui3DPane implements IContentRenderer{
             mesh.dispose()
         }
         this.primitiveMeshes.clear()
+        this.keyboardMeshes.clear()
         for (const mesh of this.visualMeshes.values()) {
             mesh.material?.dispose()
             mesh.dispose()
@@ -144,17 +171,36 @@ export class WamGui3DPane implements IContentRenderer{
                 const mesh = createScenePrimitiveMesh(this.scene, node)
                 mesh.parent = runtimeNode
                 mesh.position.set(0, 0, 0)
+                const keyboardNote = this.keyboardNoteForNode(node.id)
+                mesh.metadata = {
+                    ...(mesh.metadata ?? {}),
+                    sceneInteractiveNodeId: this.findInteractiveAncestor(node.id),
+                    ...(keyboardNote === null ? {} : { sceneKeyboardNote: keyboardNote }),
+                }
                 this.applyMaterial(mesh, node.material_refs, document?.materials ?? [])
                 this.primitiveMeshes.set(node.id, mesh)
+                if (keyboardNote !== null) {
+                    this.keyboardMeshes.set(keyboardNote, mesh)
+                    this.updateKeyboardMesh(keyboardNote)
+                }
             }
             if (node.kind === "visual" && node.visual_type === "text") {
                 const mesh = this.createTextMesh(node)
                 mesh.parent = runtimeNode
-                this.applyMaterial(mesh, node.material_refs, document?.materials ?? [])
                 this.visualMeshes.set(node.id, mesh)
             }
         }
         this.attachSelectedSceneNode()
+        this.refreshSceneComponents()
+    }
+
+    setSceneComponentAdapter(
+        adapter: SceneComponentAdapter | null,
+        parameters: ReadonlyMap<string, SceneParameterMetadata> | null = null,
+    ): void {
+        this.componentAdapter = adapter
+        this.componentParameters = parameters
+        this.refreshSceneComponents()
     }
 
     setSceneMaterialAssets(assets: SceneMaterialAssets): void {
@@ -261,6 +307,10 @@ export class WamGui3DPane implements IContentRenderer{
 
     dispose(): void {
         document.removeEventListener("keypress", this.key_handler)
+        this.sceneInteractionObserver?.()
+        this.sceneInteractionObserver = null
+        for (const component of this.sceneComponents.values()) component.dispose()
+        this.sceneComponents.clear()
         this.engine.stopRenderLoop()
         this.gizmoManager.dispose()
         for (const node of this.sceneNodes.values()) node.dispose()
@@ -297,6 +347,299 @@ export class WamGui3DPane implements IContentRenderer{
         const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
         if (!node || !node.visible) return false
         return node.parent === null || this.isEffectivelyVisible(node.parent)
+    }
+
+    private findInteractiveAncestor(nodeId: string): string | null {
+        let node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
+        while (node) {
+            if (node.kind === "interactive") return node.id
+            node = node.parent === null
+                ? undefined
+                : this.sceneDocument?.nodes.find(candidate => candidate.id === node!.parent)
+        }
+        return null
+    }
+
+    private keyboardNoteForNode(nodeId: string): number | null {
+        const document = this.sceneDocument
+        if (!document) return null
+        const extension = document.vendor_extension
+        if (!extension || typeof extension !== "object" || Array.isArray(extension)) return null
+        const keyboard = (extension as Record<string, unknown>).keyboard
+        if (!keyboard || typeof keyboard !== "object" || Array.isArray(keyboard)) return null
+        const spec = keyboard as Record<string, unknown>
+        if (typeof spec.node_id !== "string" || !Array.isArray(spec.range) || spec.range.length !== 2) return null
+        const [minimum, maximum] = spec.range
+        if (typeof minimum !== "number" || typeof maximum !== "number") return null
+        const match = /^(?:White|Black)Key_(\d+)$/.exec(nodeId)
+        if (!match) return null
+        const note = Number(match[1])
+        if (!Number.isInteger(note) || note < minimum || note > maximum) return null
+        let current = document.nodes.find(node => node.id === nodeId)
+        while (current) {
+            if (current.id === spec.node_id) return note
+            current = current.parent === null
+                ? undefined
+                : document.nodes.find(node => node.id === current!.parent)
+        }
+        return null
+    }
+
+    private startKeyboardNote(note: number): void {
+        if (this.activeKeyboardNote === note) return
+        this.releaseKeyboardNote()
+        this.activeKeyboardNote = note
+        this.setKeyboardNoteVisualState(note, "3d", true)
+        this.onKeyboardNoteChange(note, true)
+        this.sendKeyboardMidi([0x90, note, 100])
+    }
+
+    private releaseKeyboardNote(): void {
+        const note = this.activeKeyboardNote
+        if (note === null) return
+        this.sendKeyboardMidi([0x80, note, 0])
+        this.setKeyboardNoteVisualState(note, "3d", false)
+        this.onKeyboardNoteChange(note, false)
+        this.activeKeyboardNote = null
+    }
+
+    setKeyboardNoteFromWam(note: number, pressed: boolean): void {
+        this.setKeyboardNoteVisualState(note, "wam", pressed)
+    }
+
+    private setKeyboardNoteVisualState(note: number, source: "3d" | "wam", pressed: boolean): void {
+        if (!Number.isInteger(note) || note < 0 || note > 127) return
+        let sources = this.keyboardNoteSources.get(note)
+        if (!sources) {
+            if (!pressed) return
+            sources = new Set()
+            this.keyboardNoteSources.set(note, sources)
+        }
+        if (pressed) sources.add(source)
+        else sources.delete(source)
+        if (sources.size === 0) this.keyboardNoteSources.delete(note)
+        this.updateKeyboardMesh(note)
+    }
+
+    private updateKeyboardMesh(note: number): void {
+        const mesh = this.keyboardMeshes.get(note)
+        if (!mesh) return
+        mesh.scaling.y = this.keyboardNoteSources.has(note) ? 0.62 : 1
+    }
+
+    private sendKeyboardMidi(bytes: readonly number[]): void {
+        try {
+            const result = this.componentAdapter?.emitMidi?.(bytes)
+            if (result && typeof result.then === "function") {
+                void result.catch(error => console.error("Unable to send keyboard MIDI to the loaded WAM", error))
+            }
+        } catch (error) {
+            console.error("Unable to send keyboard MIDI to the loaded WAM", error)
+        }
+    }
+
+    private setupSceneInteraction(): void {
+        const observer = this.scene.onPointerObservable.add(pointerInfo => {
+            if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
+                const mesh = pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null
+                const keyboardNote = mesh?.metadata?.sceneKeyboardNote
+                if (typeof keyboardNote === "number" && mesh instanceof Mesh) {
+                    this.capturePointer(pointerInfo.event)
+                    this.startKeyboardNote(keyboardNote)
+                    this.camera.detachControl()
+                    pointerInfo.event?.preventDefault()
+                    return
+                }
+                const nodeId = typeof mesh?.metadata?.sceneInteractiveNodeId === "string"
+                    ? mesh.metadata.sceneInteractiveNodeId as string
+                    : null
+                if (!nodeId) return
+                const runtimeNode = this.sceneNodes.get(nodeId)
+                const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
+                if (!runtimeNode || !node || node.kind !== "interactive") return
+
+                this.capturePointer(pointerInfo.event)
+                this.activeInteractionNode = nodeId
+                this.interactionStartPointerX = this.scene.pointerX
+                this.interactionStartPointer = this.scene.pointerY
+                const rotation = runtimeNode.rotationQuaternion?.toEulerAngles()
+                this.interactionStartRotation = rotation?.z ?? 0
+                const component = this.sceneComponents.get(nodeId)
+                this.interactionStartValue = component?.normalizedValue ?? 0
+                this.camera.detachControl()
+
+                if (component && (node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary")) {
+                    this.setComponentValue(nodeId, component, node.interaction.behavior === "momentary"
+                        ? 1
+                        : component.normalizedValue > 0.5 ? 0 : 1)
+                    if (node.interaction.behavior === "momentary") {
+                        window.setTimeout(() => {
+                            const current = this.sceneComponents.get(nodeId)
+                            if (current) this.setComponentValue(nodeId, current, 0)
+                        }, 120)
+                    }
+                } else if (!component && (node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary")) {
+                    const nextOn = node.interaction.behavior === "momentary" || this.interactionStartRotation < 0
+                    runtimeNode.rotationQuaternion = Quaternion.RotationYawPitchRoll(0, 0, nextOn ? 0.18 : -0.18)
+                    this.persistInteractionRotation(nodeId, runtimeNode, nextOn ? 0.18 : -0.18)
+                }
+                pointerInfo.event?.preventDefault()
+            } else if (pointerInfo.type === PointerEventTypes.POINTERMOVE && this.activeKeyboardNote !== null) {
+                const mesh = pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null
+                const keyboardNote = mesh?.metadata?.sceneKeyboardNote
+                if (typeof keyboardNote === "number" && keyboardNote !== this.activeKeyboardNote && mesh instanceof Mesh) {
+                    this.releaseKeyboardNote()
+                    this.startKeyboardNote(keyboardNote)
+                }
+            } else if (pointerInfo.type === PointerEventTypes.POINTERMOVE && !this.activeInteractionNode) {
+                const mesh = pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null
+                const nodeId = typeof mesh?.metadata?.sceneInteractiveNodeId === "string"
+                    ? mesh.metadata.sceneInteractiveNodeId as string
+                    : null
+                const node = nodeId
+                    ? this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
+                    : undefined
+                const binding = node?.kind === "interactive" ? node.interaction.binding : undefined
+                this.canvas.title = binding
+                    ? `${binding.label || node!.name} · ${binding.endpoint_id} · ${binding.mapping?.minimum ?? "?"}–${binding.mapping?.maximum ?? "?"}`
+                    : ""
+            } else if (pointerInfo.type === PointerEventTypes.POINTERMOVE && this.activeInteractionNode) {
+                const runtimeNode = this.sceneNodes.get(this.activeInteractionNode)
+                const node = this.sceneDocument?.nodes.find(candidate => candidate.id === this.activeInteractionNode)
+                if (!runtimeNode || !node || node.kind !== "interactive") return
+                if (node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary") return
+                const component = this.sceneComponents.get(node.id)
+                if (component) {
+                    const sensitivity = node.interaction.input_mapping?.sensitivity ?? 1
+                    this.setComponentValue(
+                        node.id,
+                        component,
+                        this.interactionStartValue
+                            + (this.scene.pointerX - this.interactionStartPointerX
+                                + this.interactionStartPointer - this.scene.pointerY) / 240 * sensitivity,
+                    )
+                    return
+                }
+                const delta = (
+                    this.scene.pointerX - this.interactionStartPointerX
+                    + this.interactionStartPointer - this.scene.pointerY
+                ) / 240
+                const nextRotation = Math.max(-2.356194, Math.min(2.356194, this.interactionStartRotation + delta))
+                runtimeNode.rotationQuaternion = Quaternion.RotationYawPitchRoll(0, 0, nextRotation)
+            } else if (
+                pointerInfo.type === PointerEventTypes.POINTERUP
+                || pointerInfo.type === PointerEventTypes.POINTERDOUBLETAP
+            ) {
+                this.releaseKeyboardNote()
+                if (this.activeInteractionNode) {
+                    const runtimeNode = this.sceneNodes.get(this.activeInteractionNode)
+                    const node = this.sceneDocument?.nodes.find(candidate => candidate.id === this.activeInteractionNode)
+                    if (runtimeNode && node?.kind === "interactive" && !this.sceneComponents.has(node.id)) {
+                        const rotation = runtimeNode.rotationQuaternion?.toEulerAngles()
+                        if (rotation) this.persistInteractionRotation(this.activeInteractionNode, runtimeNode, rotation.z)
+                    }
+                }
+                this.activeInteractionNode = null
+                this.camera.attachControl(false, false, 2)
+            }
+        })
+        this.sceneInteractionObserver = () => this.scene.onPointerObservable.remove(observer)
+    }
+
+    private capturePointer(event: object): void {
+        if ("pointerId" in event && typeof event.pointerId === "number") {
+            this.canvas.setPointerCapture(event.pointerId)
+        }
+    }
+
+    private setComponentValue(nodeId: string, component: SceneComponentRuntime, value: number): void {
+        void component.setNormalizedValue(value).catch(error => {
+            console.error(`Unable to update Pro54 control "${nodeId}"`, error)
+        })
+    }
+
+    private persistInteractionRotation(nodeId: string, runtimeNode: Mesh | TransformNode, zRotation: number): void {
+        const position = runtimeNode.position
+        const scale = runtimeNode.scaling
+        this.onSceneTransformEnd?.(nodeId, {
+            position: [position.x, position.y, position.z],
+            rotation: [0, 0, zRotation],
+            scale: [scale.x, scale.y, scale.z],
+        })
+    }
+
+    private refreshSceneComponents(): void {
+        for (const component of this.sceneComponents.values()) component.dispose()
+        this.sceneComponents.clear()
+        if (!this.componentAdapter || !this.sceneDocument) return
+        for (const node of this.sceneDocument.nodes) {
+            if (node.kind !== "interactive" || !node.interaction.binding) continue
+            try {
+                if (this.componentParameters) {
+                    validateSceneComponentBinding(node.interaction.binding, this.componentParameters)
+                }
+                const component = new SceneComponentRuntime(createSceneComponentContract(node.interaction), this.componentAdapter, {
+                    onValueChange: (value, pose) => {
+                        this.applyInteractivePose(node, pose)
+                        this.applySwitchAppearance(node, value)
+                    },
+                    onUnavailable: error => console.warn(`Pro54 control ${node.name}: ${error.message}`),
+                })
+                this.sceneComponents.set(node.id, component)
+                void component.initialize().catch(error => {
+                    console.warn(`Unable to read WAM parameter for ${node.name}:`, error)
+                })
+            } catch (error) {
+                console.warn(`Unable to bind Pro54 control ${node.name}:`, error)
+            }
+        }
+    }
+
+    private applyInteractivePose(node: SceneInteractiveNode, pose: import("../descriptor/WamGuiScene.ts").SceneComponentPose | undefined): void {
+        const runtimeNode = this.sceneNodes.get(node.id)
+        if (!runtimeNode || !pose) return
+        const basePosition = node.transform.position
+        const baseRotation = node.transform.rotation
+        const baseScale = node.transform.scale
+        const position = pose.position ?? [0, 0, 0]
+        const rotation = pose.rotation ?? [0, 0, 0]
+        const scale = pose.scale ?? [1, 1, 1]
+        runtimeNode.position.set(
+            basePosition[0] + position[0],
+            basePosition[1] + position[1],
+            basePosition[2] + position[2],
+        )
+        runtimeNode.rotationQuaternion = Quaternion.RotationYawPitchRoll(
+            baseRotation[1] + rotation[1],
+            baseRotation[0] + rotation[0],
+            baseRotation[2] + rotation[2],
+        )
+        runtimeNode.scaling.set(
+            baseScale[0] * scale[0],
+            baseScale[1] * scale[1],
+            baseScale[2] * scale[2],
+        )
+    }
+
+    private applySwitchAppearance(node: SceneInteractiveNode, value: number): void {
+        if (node.interaction.behavior !== "toggle" && node.interaction.behavior !== "momentary") return
+        const document = this.sceneDocument
+        if (!document) return
+        const materialId = value >= 0.5 ? "led-red" : "panel-edge"
+        if (!document.materials?.some(material => material.id === materialId)) return
+        for (const visualNode of document.nodes) {
+            if (
+                visualNode.kind !== "primitive"
+                || visualNode.parent !== node.id
+                || (!visualNode.id.endsWith("_SwitchCap") && !visualNode.id.endsWith("_SwitchIndicator"))
+            ) {
+                continue
+            }
+            const mesh = this.primitiveMeshes.get(visualNode.id)
+            if (mesh && mesh.material?.name !== materialId) {
+                this.applyMaterial(mesh, [{ material_id: materialId }], document.materials)
+            }
+        }
     }
 
     private applyMaterial(mesh: Mesh, references: SceneVisualNode["material_refs"], materials: SceneMaterial[]): void {

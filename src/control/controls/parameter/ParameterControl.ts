@@ -14,6 +14,7 @@ export abstract class ParameterControl extends Control{
 
     promise = Promise.resolve()
     private fieldRevisions: number[]
+    private readonly fieldBindings = new Map<number, (() => void)[]>()
     private disposed = false
 
     constructor(factory: ControlFactory){
@@ -42,6 +43,7 @@ export abstract class ParameterControl extends Control{
                         return
                     }
                     this.fields[index] = field
+                    for (const refresh of this.fieldBindings.get(index) ?? []) refresh()
                     this.onParamChange(index)
                 }).catch(error=>{
                     console.error(`Unable to bind widget parameter "${String(value)}"`, error)
@@ -85,29 +87,35 @@ export abstract class ParameterControl extends Control{
 
     declareField<C,T>(target: ControlContextTarget<C,T>, mesh: T|(T[]), index: number=0){
         const control = this
-        target.defineField({
-            id: control.fields_ids[index],
-            target: Array.isArray(mesh) ? mesh : [mesh],
+        const refresh = (): void => {
+            target.defineField({
+                id: control.fields_ids[index],
+                target: Array.isArray(mesh) ? mesh : [mesh],
 
-            getLabel() { return control.fields[index].getLabel() },
-            
-            getMin() { return control.fields[index].getMin() },
-            getMax() { return control.fields[index].getMax() },
-            getStepSize() { return control.fields[index].getStepSize() },
-            getExponant() { return control.fields[index].getExponant() },
-            
-            getValue() {
-                return control.fields[index].getValue()
-            },
-            setValue(value) {
-                control.onStateChange?.()
-                control.fields[index].setValue(value)
-            },
-            
-            stringify(value) {
-                return control.fields[index].stringify(value) ?? "none"
-            },
-        })
+                getLabel() { return control.fields[index].getLabel() },
+
+                getMin() { return control.fields[index].getMin() },
+                getMax() { return control.fields[index].getMax() },
+                getStepSize() { return control.fields[index].getStepSize() },
+                getExponant() { return control.fields[index].getExponant() },
+
+                getValue() {
+                    return control.fields[index].getValue()
+                },
+                setValue(value) {
+                    control.onStateChange?.()
+                    control.fields[index].setValue(value)
+                },
+
+                stringify(value) {
+                    return control.fields[index].stringify(value) ?? "none"
+                },
+            })
+        }
+        const bindings = this.fieldBindings.get(index) ?? []
+        bindings.push(refresh)
+        this.fieldBindings.set(index, bindings)
+        refresh()
     }
 
     setValue(value: number, index: number=0){
@@ -121,6 +129,7 @@ export abstract class ParameterControl extends Control{
     destroy(): void {
         this.disposed = true
         this.fieldRevisions = this.fieldRevisions.map(revision=>revision+1)
+        this.fieldBindings.clear()
         this.fields.forEach(f=>{
             if(f && f !== NoneFieldValue.INSTANCE) f.dispose()
         })

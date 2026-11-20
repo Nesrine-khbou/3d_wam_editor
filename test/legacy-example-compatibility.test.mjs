@@ -73,7 +73,7 @@ test("the public library exports the legacy WAM Jam Party integration surface", 
 });
 
 test("all bundled examples load, preserve their model, and save with legacy defaults", async t => {
-    assert.equal(legacyExampleNames.length, 42);
+    assert.equal(legacyExampleNames.length, 41);
     assert.deepEqual(Object.keys(loadAllLegacyExampleDescriptors()), legacyExampleNames);
 
     for (const name of legacyExampleNames) {

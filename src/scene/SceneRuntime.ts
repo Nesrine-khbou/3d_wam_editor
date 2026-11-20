@@ -3,6 +3,8 @@ import {
     DynamicTexture,
     Mesh,
     MeshBuilder,
+    PointerEventTypes,
+    type PointerInfo,
     Quaternion,
     Scene,
     StandardMaterial,
@@ -24,9 +26,9 @@ import type {
 } from "../descriptor/WamGuiScene.ts";
 import {
     SceneComponentRuntime,
+    createSceneComponentContract,
     validateSceneComponentBinding,
     type SceneComponentAdapter,
-    type SceneComponentContract,
     type SceneParameterMetadata,
 } from "./SceneComponentRuntime.ts";
 import { createSceneMaterial } from "./SceneMaterialRenderer.ts";
@@ -60,6 +62,11 @@ export class SceneRuntime {
     private readonly importedAssets: ImportedSceneAsset[] = [];
     private disposed = false;
     private initialized = false;
+    private pointerObserver: { remove(): void } | null = null;
+    private activePointerComponent: string | null = null;
+    private pointerStartX = 0;
+    private pointerStartY = 0;
+    private pointerStartValue = 0;
 
     private constructor(document: WamGuiSceneDocument, options: SceneRuntimeOptions) {
         this.sceneDocument = document;
@@ -67,6 +74,7 @@ export class SceneRuntime {
         this.options = options;
         this.root = new TransformNode("wam3d-runtime-root", this.scene);
         this.mount();
+        this.setupPointerInteraction();
     }
 
     static create(descriptor: unknown, options: SceneRuntimeOptions): SceneRuntime {
@@ -123,6 +131,8 @@ export class SceneRuntime {
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
+        this.pointerObserver?.remove();
+        this.pointerObserver = null;
         for (const component of this.components.values()) component.dispose();
         this.components.clear();
         for (const asset of this.importedAssets) asset.dispose();
@@ -159,16 +169,56 @@ export class SceneRuntime {
                 const mesh = createScenePrimitiveMesh(this.scene, node);
                 mesh.parent = runtimeNode;
                 this.applyMaterial(mesh, node.material_refs);
+                mesh.metadata = {
+                    ...(mesh.metadata ?? {}),
+                    sceneInteractiveNodeId: node.parent && this.sceneDocument.nodes.some(candidate =>
+                        candidate.id === node.parent && candidate.kind === "interactive")
+                        ? node.parent
+                        : null,
+                };
                 this.meshes.set(node.id, mesh);
             } else if (node.kind === "visual" && node.visual_type === "text") {
                 const mesh = this.createTextMesh(node);
                 mesh.parent = runtimeNode;
-                this.applyMaterial(mesh, node.material_refs);
                 this.meshes.set(node.id, mesh);
             } else if (node.kind === "interactive") {
                 this.mountComponent(node, runtimeNode);
             }
         }
+    }
+
+    private setupPointerInteraction(): void {
+        this.pointerObserver = this.scene.onPointerObservable.add((pointerInfo: PointerInfo) => {
+            if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
+                const picked = pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null;
+                const nodeId = typeof picked?.metadata?.sceneInteractiveNodeId === "string"
+                    ? picked.metadata.sceneInteractiveNodeId as string
+                    : null;
+                if (!nodeId) return;
+                const component = this.components.get(nodeId);
+                if (!component) return;
+                const node = this.sceneDocument.nodes.find(candidate => candidate.id === nodeId);
+                if (!node || node.kind !== "interactive") return;
+                this.activePointerComponent = nodeId;
+                this.pointerStartX = this.scene.pointerX;
+                this.pointerStartY = this.scene.pointerY;
+                this.pointerStartValue = component.normalizedValue;
+                if (node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary") {
+                    void (node.interaction.behavior === "momentary"
+                        ? component.trigger()
+                        : component.setNormalizedValue(component.normalizedValue > 0.5 ? 0 : 1));
+                }
+            } else if (pointerInfo.type === PointerEventTypes.POINTERMOVE && this.activePointerComponent) {
+                const component = this.components.get(this.activePointerComponent);
+                const node = this.sceneDocument.nodes.find(candidate => candidate.id === this.activePointerComponent);
+                if (!component || !node || node.kind !== "interactive") return;
+                if (node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary") return;
+                const delta = (this.scene.pointerX - this.pointerStartX - (this.scene.pointerY - this.pointerStartY)) / 420;
+                void component.setNormalizedValue(this.pointerStartValue + delta);
+            } else if (pointerInfo.type === PointerEventTypes.POINTERUP) {
+                this.activePointerComponent = null;
+            }
+        });
     }
 
     private async loadImportedNodes(): Promise<void> {
@@ -199,16 +249,7 @@ export class SceneRuntime {
             validateSceneComponentBinding(node.interaction.binding, this.options.parameters);
         }
         const component = new SceneComponentRuntime(
-            {
-                behavior: node.interaction.behavior,
-                pivot: node.interaction.pivot,
-                axis: node.interaction.axis,
-                restPose: node.interaction.rest_pose,
-                minPose: node.interaction.min_pose,
-                maxPose: node.interaction.max_pose,
-                inputMapping: node.interaction.input_mapping,
-                binding: node.interaction.binding,
-            } satisfies SceneComponentContract,
+            createSceneComponentContract(node.interaction),
             this.options.wam ?? {
                 readParameter: () => 0,
                 writeParameter: () => {},
