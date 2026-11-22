@@ -41,6 +41,17 @@ try{
     console.error(e)
 }
 
+let audioResumePending = false
+const resumeAudioContext = (): void => {
+    if (audioContext.state !== "suspended" || audioResumePending) return
+    audioResumePending = true
+    void audioContext.resume()
+        .catch(error => console.error("Unable to start audio after user interaction", error))
+        .finally(() => { audioResumePending = false })
+}
+document.addEventListener("pointerdown", resumeAudioContext, true)
+document.addEventListener("keydown", resumeAudioContext, true)
+
 const wam_loader = new WamLoaderPane(host!!,audioContext!!)
 const thumbnail_reference = new WamThumbnailReference(wam_loader.wam, wam_loader.url)
 const view_3d = new WamGui3DPane()

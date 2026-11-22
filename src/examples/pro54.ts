@@ -77,6 +77,25 @@ function text(id: string, name: string, parent: string, value: string, position:
     });
 }
 
+const referenceWidth = 762;
+const referenceHeight = 358;
+const instrumentWidth = 1.60;
+const instrumentHeight = 0.74;
+
+function referencePosition(x: number, y: number): [number, number] {
+    return [
+        (0.5 - x / referenceWidth) * instrumentWidth,
+        instrumentHeight - y / referenceHeight * instrumentHeight,
+    ];
+}
+
+function referenceSize(width: number, height: number): [number, number] {
+    return [
+        width / referenceWidth * instrumentWidth,
+        height / referenceHeight * instrumentHeight,
+    ];
+}
+
 function interactiveKnob(spec: ControlSpec, parent: string, position: [number, number, number], radius = 0.022): void {
     const boolean = spec.boolean === true;
     const maximum = spec.maximum ?? (boolean ? 1 : 100);
@@ -116,10 +135,10 @@ function interactiveKnob(spec: ControlSpec, parent: string, position: [number, n
     });
     if (boolean) {
         primitive(`${spec.id}_SwitchHousing`, `${spec.label} switch housing`, `${spec.id}_Control`, "rounded",
-            { width: 0.032, height: 0.026, depth: 0.012, radius: 0.004, segments: 3 },
+            { width: 0.026, height: 0.038, depth: 0.012, radius: 0.004, segments: 3 },
             [0, 0, -0.012], "switch-dark");
         primitive(`${spec.id}_SwitchCap`, `${spec.label} switch cap`, `${spec.id}_Control`, "rounded",
-            { width: 0.018, height: 0.012, depth: 0.016, radius: 0.003, segments: 3 },
+            { width: 0.018, height: 0.026, depth: 0.016, radius: 0.003, segments: 3 },
             [0, 0.004, 0.003], spec.default === 1 ? "led-red" : "panel-edge");
         primitive(`${spec.id}_SwitchIndicator`, `${spec.label} indicator`, `${spec.id}_Control`, "box",
             { width: 0.006, height: 0.003, depth: 0.002 },
@@ -134,16 +153,59 @@ function interactiveKnob(spec: ControlSpec, parent: string, position: [number, n
     }
 }
 
+function interactiveSlider(spec: ControlSpec, parent: string, position: [number, number, number]): void {
+    const minimum = spec.minimum ?? 0;
+    const maximum = spec.maximum ?? 100;
+    const defaultValue = spec.default ?? (maximum - minimum) / 2;
+    primitive(`${spec.id}_Track`, `${spec.label} track`, parent, "rounded",
+        { width: 0.026, height: 0.148, depth: 0.014, radius: 0.004, segments: 3 },
+        [position[0], position[1], position[2] - 0.018], "switch-dark");
+    nodes.push({
+        id: `${spec.id}_Control`,
+        name: spec.label,
+        kind: "interactive",
+        parent,
+        transform: transform(position),
+        pivot: [0, 0, 0],
+        visible: true,
+        locked: false,
+        interaction: {
+            behavior: "slider",
+            pivot: [0, 0, 0],
+            axis: [0, 1, 0],
+            rest_pose: { position: [0, 0, 0], rotation: [0, 0, 0] },
+            min_pose: { position: [0, -0.052, 0], rotation: [0, 0, 0] },
+            max_pose: { position: [0, 0.052, 0], rotation: [0, 0, 0] },
+            input_mapping: { mode: "axis", sensitivity: 1 },
+            binding: {
+                endpoint_id: spec.id,
+                endpoint_type: "parameter",
+                label: spec.label,
+                mapping: {
+                    minimum,
+                    maximum,
+                    step: spec.step ?? 0,
+                    default: defaultValue,
+                    clamp: "clamp",
+                },
+            },
+        },
+    });
+    primitive(`${spec.id}_Handle`, `${spec.label} handle`, `${spec.id}_Control`, "rounded",
+        { width: 0.024, height: 0.028, depth: 0.018, radius: 0.004, segments: 3 },
+        [0, 0, 0], "panel-edge");
+}
+
 group("Pro54", "Pro54");
 group("Chassis", "Chassis", "Pro54");
 primitive("Chassis_Main", "Main chassis", "Chassis", "rounded",
     { width: 1.60, height: 0.74, depth: 0.52, radius: 0.025, segments: 8 },
     [0, 0.37, 0], "frame-black");
 primitive("Panel_Main", "Main control panel", "Chassis", "rounded",
-    { width: 1.48, height: 0.51, depth: 0.025, radius: 0.012, segments: 6 },
+    { width: 1.56, height: 0.51, depth: 0.025, radius: 0.012, segments: 6 },
     [0, 0.49, 0.272], "panel-dark");
 primitive("WoodStrip", "Wood strip", "Chassis", "rounded",
-    { width: 1.48, height: 0.075, depth: 0.032, radius: 0.008, segments: 5 },
+    { width: 1.56, height: 0.075, depth: 0.032, radius: 0.008, segments: 5 },
     [0, 0.194, 0.285], "wood");
 primitive("Keyboard_Bed", "Keyboard bed", "Chassis", "rounded",
     { width: 1.42, height: 0.21, depth: 0.035, radius: 0.008, segments: 5 },
@@ -259,43 +321,152 @@ const master: ControlSpec[] = [
     { id: "TestTone", label: "Test Tone", boolean: true, maximum: 1, default: 0 },
 ];
 
-const layouts: Array<{ section: string; specs: ControlSpec[]; xStart: number; yStart: number; columns: number }> = [
-    { section: "PolyMod", specs: polyMod, xStart: -0.70, yStart: 0.67, columns: 3 },
-    { section: "OscillatorA", specs: oscA, xStart: -0.48, yStart: 0.67, columns: 3 },
-    { section: "Mixer", specs: mixer, xStart: -0.25, yStart: 0.67, columns: 2 },
-    { section: "Filter", specs: filter, xStart: 0.00, yStart: 0.67, columns: 3 },
-    { section: "Delay", specs: delay, xStart: 0.30, yStart: 0.67, columns: 4 },
-    { section: "FilterEnvelope", specs: filterEnvelope, xStart: -0.70, yStart: 0.48, columns: 2 },
-    { section: "OscillatorB", specs: oscB, xStart: -0.48, yStart: 0.48, columns: 4 },
-    { section: "LFO", specs: lfo, xStart: -0.15, yStart: 0.48, columns: 3 },
-    { section: "WheelModulation", specs: wheel, xStart: 0.09, yStart: 0.48, columns: 3 },
-    { section: "AmplifierEnvelope", specs: ampEnvelope, xStart: 0.34, yStart: 0.48, columns: 2 },
-    { section: "Performance", specs: performance, xStart: -0.70, yStart: 0.33, columns: 3 },
-    { section: "Master", specs: master, xStart: 0.02, yStart: 0.33, columns: 4 },
+const referenceControlCenters: Record<string, [number, number]> = {
+    PolyModFilterEnv: [35.5, 35.5],
+    PolyModOscB: [73.5, 35.5],
+    PolyModFreqA: [101.5, 35.5],
+    PolyModPWA: [121.5, 35.5],
+    PolyModFilt: [141.5, 35.5],
+    OscAFreq: [180.5, 35.5],
+    OscASaw: [208.5, 35.5],
+    OscAPulse: [228.5, 35.5],
+    OscAPW: [256.5, 35.5],
+    OscASync: [287.5, 35.5],
+    MixerOscALevel: [325.5, 35.5],
+    MixerOscBLevel: [361.5, 35.5],
+    MixerNoiseLevel: [397.5, 35.5],
+    ExternalInputLevel: [397.5, 81.5],
+    FilterCutoff: [444.5, 35.5],
+    FilterResonance: [480.5, 35.5],
+    FilterEnvAmt: [516.5, 35.5],
+    FilterKeyboardTracking: [552.5, 35.5],
+    FilterAttack: [444.5, 81.5],
+    FilterDecay: [480.5, 81.5],
+    FilterSustain: [516.5, 81.5],
+    FilterRelease: [552.5, 81.5],
+    FilterHPF: [580.5, 35.5],
+    FilterInvertEnv: [580.5, 81.5],
+    DelayTime: [619.5, 35.5],
+    DelaySpread: [655.5, 35.5],
+    DelayDepth: [691.5, 35.5],
+    DelayRate: [727.5, 35.5],
+    DelayFeedback: [619.5, 81.5],
+    DelayHiCut: [655.5, 81.5],
+    DelayLoCut: [691.5, 81.5],
+    DelayINV: [727.5, 81.5],
+    DelayON: [619.5, 127.5],
+    DelayWet: [655.5, 127.5],
+    DelaySync: [691.5, 127.5],
+    DelayMidi: [727.5, 127.5],
+    LfoMidiSync: [47.5, 81.5],
+    LfoFrequency: [73.5, 81.5],
+    LfoShapeSaw: [101.5, 81.5],
+    LfoShapeTri: [121.5, 81.5],
+    LfoShapePulse: [141.5, 81.5],
+    OscBFreq: [180.5, 81.5],
+    OscBFreqFine: [218.5, 81.5],
+    OscBShapeSaw: [246.5, 81.5],
+    OscBShapeTri: [266.5, 81.5],
+    OscBShapePulse: [286.5, 81.5],
+    OscBPWAmount: [314.5, 81.5],
+    OscBSubOsc: [342.5, 81.5],
+    OscBKKeyboardTracking: [362.5, 81.5],
+    WheelModulationLfoNoise: [35.5, 127.5],
+    WheelModulationFreqOscA: [61.5, 127.5],
+    WheelModulationFreqOscB: [81.5, 127.5],
+    WheelModulationPWA: [101.5, 127.5],
+    WheelModulationPWB: [121.5, 127.5],
+    WheelModulationFilter: [141.5, 127.5],
+    Glide: [180.5, 127.5],
+    Unison: [218.5, 127.5],
+    Velocity: [352.5, 127.5],
+    Release: [392.5, 127.5],
+    Repeat: [27.5, 81.5],
+    Drone: [580.5, 127.5],
+    AmplifierAttack: [444.5, 127.5],
+    AmplifierDecay: [479.5, 127.5],
+    AmplifierSustain: [516.5, 127.5],
+    AmplifierRelease: [552.5, 127.5],
+    Analog: [314.5, 127.5],
+    MasterTune: [619.5, 173.5],
+    Volume: [691.5, 173.5],
+    ModWheel: [60, 293.5],
+    PitchBend: [32, 293.5],
+    FilterVersion: [49, 176],
+    ActiveVoices: [263, 127],
+    TestTone: [655.5, 173.5],
+};
+
+const controlGroups: Array<{ section: string; specs: ControlSpec[] }> = [
+    { section: "PolyMod", specs: polyMod },
+    { section: "OscillatorA", specs: oscA },
+    { section: "Mixer", specs: mixer },
+    { section: "Filter", specs: filter },
+    { section: "FilterEnvelope", specs: filterEnvelope },
+    { section: "Delay", specs: delay },
+    { section: "LFO", specs: lfo },
+    { section: "OscillatorB", specs: oscB },
+    { section: "WheelModulation", specs: wheel },
+    { section: "Performance", specs: performance },
+    { section: "AmplifierEnvelope", specs: ampEnvelope },
+    { section: "Master", specs: master },
 ];
 
-for (const layout of layouts) {
-    const rowCount = Math.ceil(layout.specs.length / layout.columns);
-    const panelHeight = rowCount * 0.068 + 0.050;
-    const panelCenterX = layout.xStart + (layout.columns - 1) * 0.036;
-    const panelWidth = Math.max(0.12, layout.columns * 0.072 + 0.030);
-    primitive(`Panel_${layout.section}`, `${layout.section} panel`, `Section_${layout.section}`, "rounded",
-        { width: panelWidth, height: panelHeight, depth: 0.008, radius: 0.003, segments: 3 },
-        [panelCenterX, layout.yStart - (rowCount - 1) * 0.034, 0.294],
-        "panel-edge");
-    text(`Label_${layout.section}`, `${layout.section} label`, `Section_${layout.section}`, layout.section.toUpperCase().replaceAll("OSCILLATOR", "OSC"), [
-        panelCenterX,
-        layout.yStart + 0.052,
-        0.301,
-    ], [Math.min(0.22, panelWidth - 0.02), 0.026]);
-    layout.specs.forEach((spec, index) => {
-        const column = index % layout.columns;
-        const row = Math.floor(index / layout.columns);
-        const spacing = 0.072;
-        const x = layout.xStart + column * spacing;
-        const y = layout.yStart - row * 0.068;
-        interactiveKnob(spec, `Section_${layout.section}`, [x, y, 0.306], spec.boolean ? 0.018 : 0.022);
-    });
+const referencePanels = [
+    { id: "PolyMod", label: "POLY-MOD", left: 10, top: 8, width: 146, height: 48 },
+    { id: "OscillatorA", label: "OSCILLATOR A", left: 156, top: 8, width: 146, height: 48 },
+    { id: "Mixer", label: "MIXER", left: 302, top: 8, width: 124, height: 48 },
+    { id: "LFO", label: "LFO", left: 10, top: 59, width: 146, height: 47 },
+    { id: "OscillatorB", label: "OSCILLATOR B", left: 156, top: 59, width: 221, height: 47 },
+    { id: "MixerInput", label: "EXT IN", left: 380, top: 59, width: 46, height: 47 },
+    { id: "WheelModulation", label: "WHEEL MOD", left: 10, top: 106, width: 146, height: 47 },
+    { id: "Performance", label: "PERFORMANCE", left: 156, top: 106, width: 270, height: 47 },
+    { id: "Filter", label: "FILTER", left: 427, top: 8, width: 169, height: 145 },
+    { id: "Delay", label: "DELAY EFFECT", left: 596, top: 8, width: 158, height: 145 },
+    { id: "FilterVersion", label: "FILTER", left: 10, top: 154, width: 75, height: 48 },
+    { id: "Program", label: "PROGRAM", left: 166, top: 154, width: 278, height: 48 },
+    { id: "Master", label: "MASTER", left: 596, top: 154, width: 158, height: 48 },
+];
+
+for (const panel of referencePanels) {
+    const [x, y] = referencePosition(panel.left + panel.width / 2, panel.top + panel.height / 2);
+    const [width, height] = referenceSize(panel.width, panel.height);
+    primitive(`Panel_${panel.id}`, `${panel.label} panel`, "Controls", "rounded",
+        { width, height, depth: 0.008, radius: 0.003, segments: 3 },
+        [x, y, 0.294], "panel-edge");
+    if (panel.label) {
+        const labelYpx = panel.top >= 150 ? panel.top + panel.height - 5 : panel.top + 4;
+        const [labelX, labelY] = referencePosition(panel.left + panel.width / 2, labelYpx);
+        text(`Label_${panel.id}`, `${panel.label} label`, "Controls", panel.label,
+            [labelX, labelY, 0.301], [Math.min(0.24, width * 0.78), 0.018]);
+    }
+}
+
+for (const [id, label, y] of [
+    ["FilterEnvelope", "FILTER ENVELOPE", 63],
+    ["AmplifierEnvelope", "AMPLIFIER ENVELOPE", 110],
+] as const) {
+    const [x, labelY] = referencePosition(511, y);
+    text(`Label_${id}`, `${label} label`, "Controls", label,
+        [x, labelY, 0.301], [0.22, 0.016]);
+}
+
+for (const layout of controlGroups) {
+    for (const spec of layout.specs) {
+        const center = referenceControlCenters[spec.id];
+        if (!center) throw new Error(`Missing Pro54 reference position for "${spec.id}"`);
+        const [x, y] = referencePosition(...center);
+        const position: [number, number, number] = [
+            x,
+            y,
+            spec.id === "PitchBend" || spec.id === "ModWheel" ? 0.358 : 0.306,
+        ];
+        if (spec.id === "PitchBend" || spec.id === "ModWheel") {
+            interactiveSlider(spec, `Section_${layout.section}`, position);
+        } else {
+            interactiveKnob(spec, `Section_${layout.section}`, position, spec.boolean ? 0.018 : 0.025);
+        }
+    }
 }
 
 group("Keyboard", "Keyboard", "Pro54");
@@ -313,7 +484,7 @@ const whiteNotes = Array.from({ length: lastMidiNote - firstMidiNote + 1 }, (_, 
 const whiteKeyCount = whiteNotes.length;
 const whiteKeyWidth = 1.32 / whiteKeyCount;
 for (let index = 0; index < whiteNotes.length; index++) {
-    const x = -0.66 + whiteKeyWidth / 2 + index * whiteKeyWidth;
+    const x = 0.66 - whiteKeyWidth / 2 - index * whiteKeyWidth;
     primitive(`WhiteKey_${whiteNotes[index]}`, `White key MIDI ${whiteNotes[index]}`, "Keyboard", "box",
         { width: whiteKeyWidth * 0.88, height: 0.018, depth: 0.205 },
         [x, 0.105, 0.350], "key-white");
@@ -322,7 +493,7 @@ for (let index = 0; index < whiteNotes.length; index++) {
 for (let note = firstMidiNote; note <= lastMidiNote; note++) {
     if (!blackPitchClasses.has(note % 12)) continue;
     const whiteKeysBefore = whiteNotes.filter(whiteNote => whiteNote < note).length;
-    const x = -0.66 + whiteKeyWidth * whiteKeysBefore;
+    const x = 0.66 - whiteKeyWidth * whiteKeysBefore;
     primitive(`BlackKey_${note}`, `Black key MIDI ${note}`, "Keyboard", "box",
         { width: whiteKeyWidth * 0.58, height: 0.024, depth: 0.128 },
         [x, 0.125, 0.385], "key-black");
@@ -331,9 +502,9 @@ for (let note = firstMidiNote; note <= lastMidiNote; note++) {
 group("Displays", "Displays", "Pro54");
 primitive("ProgramDisplayBezel", "Program display bezel", "Displays", "rounded",
     { width: 0.105, height: 0.060, depth: 0.008, radius: 0.004, segments: 4 },
-    [0.57, 0.58, 0.305], "frame-black");
+    [...referencePosition(261, 173), 0.305], "frame-black");
 text("ProgramDisplay", "Program display", "Displays", "05",
-    [0.57, 0.58, 0.311], [0.090, 0.040]);
+    [...referencePosition(261, 173), 0.311], [0.090, 0.040]);
 
 const allParameterSpecs = [
     ...polyMod,
@@ -435,7 +606,7 @@ const scene: WamGuiSceneDocument = {
             range: [36, 84],
             node_id: "Keyboard",
             position: [0, 0.105, 0.350],
-            root_scale: [1.32, 1, 1.5],
+            root_scale: [-1.32, 1, 1.5],
         },
     },
 };

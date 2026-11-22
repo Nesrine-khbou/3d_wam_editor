@@ -139,6 +139,14 @@ GUI to confirm the 2D widget and 3D pose follow the WAM state. The model source
 is `src/examples/pro54.ts`; regenerate its loadable descriptor with
 `npm run export:pro54`.
 
+The 3D control centers follow the native Pro54 GUI's 762 × 358 layout, scaled
+onto the synth body. This keeps the Poly Mod, Oscillator A, Mixer, Filter, and
+Delay controls in the same left-to-right order as the reference, with LFO,
+Oscillator B, Wheel Mod, Performance, and envelope controls in their matching
+rows. Pitch Bend and Mod Wheel sit beside the keyboard.
+The horizontal positions are mirrored for the front-facing 3D view, including
+keyboard note order; the reused keyboard applies the same reflection.
+
 The editor obtains parameter information from the WAM instance. This is better
 than copying names from a screenshot because the endpoint IDs are the stable
 binding keys.
