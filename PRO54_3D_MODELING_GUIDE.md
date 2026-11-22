@@ -144,8 +144,26 @@ onto the synth body. This keeps the Poly Mod, Oscillator A, Mixer, Filter, and
 Delay controls in the same left-to-right order as the reference, with LFO,
 Oscillator B, Wheel Mod, Performance, and envelope controls in their matching
 rows. Pitch Bend and Mod Wheel sit beside the keyboard.
+The chassis is slightly wider and taller than the control-panel backing, leaving
+the panel contained by the body. The keyboard bed, keys, and front lip move
+together toward one side, while the wheel housing, controls, labels, and outline
+move together toward the other; the keyboard lip meets the wheel housing with no
+horizontal gap.
 The horizontal positions are mirrored for the front-facing 3D view, including
 keyboard note order; the reused keyboard applies the same reflection.
+The keyboard geometry and its `LivePianoN3D` declaration share a small horizontal
+offset so the keyboard clears the Pitch/Mod wheel housing. Control captions use
+the native panel's short names rather than blindly repeating endpoint IDs; for
+example, `DelayHiCut` is labeled `LO CUT` and the A-440 switch is not labeled
+“Test Tone.”
+Active Voices is a draggable numeric screen, and the program area has three
+draggable digit readouts, Record/File/Bank controls, eight program buttons, and
+a program-name screen. Program number and name displays subscribe to the
+Pro54 WAM's stored state so changes in either view are reflected in 3D.
+Record/File/Bank controls are bridged to the native program-bank GUI so the 3D
+buttons invoke the same actions, and native GUI clicks update their 3D state.
+The Record button uses the WAM's orange active color; program buttons use a
+contrasting raised cap and readable labels.
 
 The editor obtains parameter information from the WAM instance. This is better
 than copying names from a screenshot because the endpoint IDs are the stable

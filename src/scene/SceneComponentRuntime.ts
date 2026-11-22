@@ -19,6 +19,11 @@ export interface SceneComponentAdapter {
     readParameter(id: string): Promise<number> | number;
     writeParameter(id: string, value: number): Promise<void> | void;
     subscribeParameter?(id: string, listener: (value: number) => void): () => void;
+    subscribeEventValue?(id: string, listener: (value: number) => void): () => void;
+    readEventValue?(id: string): Promise<number> | number;
+    subscribeStateValue?(id: string, listener: (value: unknown) => void): () => void;
+    readStateValue?(id: string): Promise<unknown> | unknown;
+    writeStateValue?(id: string, value: unknown): Promise<void> | void;
     emitEvent?(id: string, value?: number): Promise<void> | void;
     emitMidi?(bytes: readonly number[]): Promise<void> | void;
 }
@@ -150,13 +155,26 @@ export class SceneComponentRuntime {
                     if (!this.disposed && !this.writing) this.applyExternalValue(value);
                 });
             }
+        } else if (this.binding?.endpoint_type === "event" && adapter.subscribeEventValue) {
+            this.unsubscribe = adapter.subscribeEventValue(this.binding.endpoint_id, value => {
+                if (!this.disposed) this.applyExternalEventValue(value);
+            });
         }
     }
 
     async initialize(): Promise<number> {
         if (this.disposed) throw new Error("Scene component runtime is disposed");
         if (!this.binding) return this.value;
-        if (this.binding.endpoint_type === "event") return this.value;
+        if (this.binding.endpoint_type === "event") {
+            try {
+                if (this.adapter.readEventValue) this.applyExternalEventValue(await this.adapter.readEventValue(this.binding.endpoint_id));
+                return this.value;
+            } catch (error) {
+                const failure = error instanceof Error ? error : new Error(String(error));
+                this.options.onUnavailable?.(failure);
+                throw failure;
+            }
+        }
         try {
             this.applyExternalValue(await this.adapter.readParameter(this.binding.endpoint_id));
             return this.value;
@@ -207,6 +225,13 @@ export class SceneComponentRuntime {
     private applyExternalValue(value: number): void {
         if (!this.binding || this.binding.endpoint_type !== "parameter") return;
         const normalized = fromParameterValue(value, this.binding);
+        if (Math.abs(normalized - this.value) < 1e-9) return;
+        this.value = normalized;
+        this.options.onValueChange?.(normalized, interpolatePose(this.component, normalized));
+    }
+
+    private applyExternalEventValue(value: number): void {
+        const normalized = Math.max(0, Math.min(1, finite(value, "normalized event value")));
         if (Math.abs(normalized - this.value) < 1e-9) return;
         this.value = normalized;
         this.options.onValueChange?.(normalized, interpolatePose(this.component, normalized));

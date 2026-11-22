@@ -29,6 +29,8 @@ import {
     type SceneComponentAdapter,
     type SceneParameterMetadata,
 } from "../scene/SceneComponentRuntime.ts";
+import { formatSceneValueDisplay } from "../scene/SceneValueDisplay.ts";
+import { drawSceneText, getSceneTextTextureSize } from "../scene/SceneTextRenderer.ts";
 
 
 export class WamGui3DPane implements IContentRenderer{
@@ -45,6 +47,8 @@ export class WamGui3DPane implements IContentRenderer{
     private readonly keyboardMeshes = new Map<number, Mesh>()
     private readonly keyboardNoteSources = new Map<number, Set<"3d" | "wam">>()
     private readonly visualMeshes = new Map<string, Mesh>()
+    private readonly dynamicText = new Map<string, { node: SceneVisualNode; texture: DynamicTexture }>()
+    private readonly valueUnsubscribers: Array<() => void> = []
     private readonly sceneComponents = new Map<string, SceneComponentRuntime>()
     private componentAdapter: SceneComponentAdapter | null = null
     private componentParameters: ReadonlyMap<string, SceneParameterMetadata> | null = null
@@ -59,6 +63,7 @@ export class WamGui3DPane implements IContentRenderer{
     private sceneInteractionObserver: (() => void) | null = null
     private activeInteractionNode: string | null = null
     private activeKeyboardNote: number | null = null
+    private valueDisplayRefresh = 0
     onKeyboardNoteChange: (note: number, pressed: boolean) => void = () => {}
     private interactionStartPointerX = 0
     private interactionStartPointer = 0
@@ -147,6 +152,7 @@ export class WamGui3DPane implements IContentRenderer{
             mesh.dispose()
         }
         this.visualMeshes.clear()
+        this.dynamicText.clear()
         for (const node of document?.nodes ?? []) {
             let runtimeNode = this.sceneNodes.get(node.id)
             if (!runtimeNode) {
@@ -311,6 +317,8 @@ export class WamGui3DPane implements IContentRenderer{
         this.sceneInteractionObserver = null
         for (const component of this.sceneComponents.values()) component.dispose()
         this.sceneComponents.clear()
+        for (const unsubscribe of this.valueUnsubscribers) unsubscribe()
+        this.valueUnsubscribers.length = 0
         this.engine.stopRenderLoop()
         this.gizmoManager.dispose()
         for (const node of this.sceneNodes.values()) node.dispose()
@@ -571,11 +579,14 @@ export class WamGui3DPane implements IContentRenderer{
     private refreshSceneComponents(): void {
         for (const component of this.sceneComponents.values()) component.dispose()
         this.sceneComponents.clear()
+        for (const unsubscribe of this.valueUnsubscribers) unsubscribe()
+        this.valueUnsubscribers.length = 0
+        const displayRefresh = ++this.valueDisplayRefresh
         if (!this.componentAdapter || !this.sceneDocument) return
         for (const node of this.sceneDocument.nodes) {
             if (node.kind !== "interactive" || !node.interaction.binding) continue
             try {
-                if (this.componentParameters) {
+                if (node.interaction.binding.endpoint_type === "parameter" && this.componentParameters) {
                     validateSceneComponentBinding(node.interaction.binding, this.componentParameters)
                 }
                 const component = new SceneComponentRuntime(createSceneComponentContract(node.interaction), this.componentAdapter, {
@@ -591,6 +602,37 @@ export class WamGui3DPane implements IContentRenderer{
                 })
             } catch (error) {
                 console.warn(`Unable to bind Pro54 control ${node.name}:`, error)
+            }
+        }
+        void this.refreshValueDisplays(displayRefresh)
+    }
+
+    private async refreshValueDisplays(refresh: number): Promise<void> {
+        const adapter = this.componentAdapter
+        if (!adapter) return
+        for (const { node } of this.dynamicText.values()) {
+            const binding = node.value_binding
+            if (!binding) continue
+            const update = (value: unknown): void => {
+                if (refresh !== this.valueDisplayRefresh) return
+                const display = this.dynamicText.get(node.id)
+                if (!display) return
+                this.drawText(display.texture, display.node, formatSceneValueDisplay(binding, value, node.id))
+            }
+            try {
+                if (binding.source === "parameter") {
+                    if (!adapter.subscribeParameter) throw new Error(`Display "${node.id}" requires parameter change subscriptions`)
+                    this.valueUnsubscribers.push(adapter.subscribeParameter(binding.endpoint_id, update))
+                    update(await adapter.readParameter(binding.endpoint_id))
+                } else {
+                    if (!adapter.subscribeStateValue || !adapter.readStateValue) {
+                        throw new Error(`Display "${node.id}" requires stored-state support for "${binding.endpoint_id}"`)
+                    }
+                    this.valueUnsubscribers.push(adapter.subscribeStateValue(binding.endpoint_id, update))
+                    update(await adapter.readStateValue(binding.endpoint_id))
+                }
+            } catch (error) {
+                console.warn(`Unable to update 3D display ${node.name}:`, error)
             }
         }
     }
@@ -625,7 +667,15 @@ export class WamGui3DPane implements IContentRenderer{
         if (node.interaction.behavior !== "toggle" && node.interaction.behavior !== "momentary") return
         const document = this.sceneDocument
         if (!document) return
-        const materialId = value >= 0.5 ? "led-red" : "panel-edge"
+        const isProgramControl = node.id === "ProgrammerRecord"
+            || node.id === "ProgrammerFile"
+            || node.id === "ProgrammerBank"
+            || /^ProgramButton[1-8]$/.test(node.id)
+        const materialId = isProgramControl
+            ? node.id === "ProgrammerRecord"
+                ? value >= 0.5 ? "record-button-on" : "record-button-off"
+                : value >= 0.5 ? "program-button-on" : "program-button-off"
+            : value >= 0.5 ? "led-red" : "panel-edge"
         if (!document.materials?.some(material => material.id === materialId)) return
         for (const visualNode of document.nodes) {
             if (
@@ -652,17 +702,13 @@ export class WamGui3DPane implements IContentRenderer{
 
     private createTextMesh(node: SceneVisualNode): Mesh {
         const size = node.size ?? [1, 0.3]
-        const texture = new DynamicTexture(`${node.id}:text`, { width: 1024, height: 256 }, this.scene, true)
+        const texture = new DynamicTexture(`${node.id}:text`, getSceneTextTextureSize(node), this.scene, true)
         texture.hasAlpha = true
-        const context = texture.getContext() as CanvasRenderingContext2D
-        context.clearRect(0, 0, 1024, 256)
-        context.fillStyle = "white"
-        context.font = `${Math.max(12, Math.round((node.font_size ?? 48) * 2))}px ${node.font_family ?? "Arial"}`
-        context.textAlign = "center"
-        context.textBaseline = "middle"
-        context.fillText(node.text ?? "", 512, 128)
-        texture.update()
+        this.drawText(texture, node, node.text ?? "")
+        if (node.value_binding) this.dynamicText.set(node.id, { node, texture })
         const mesh = MeshBuilder.CreatePlane(node.name, { width: size[0], height: size[1] }, this.scene)
+        mesh.rotation.y = Math.PI
+        mesh.isPickable = false
         const material = new StandardMaterial(`${node.id}:text-material`, this.scene)
         material.diffuseTexture = texture
         material.opacityTexture = texture
@@ -670,6 +716,12 @@ export class WamGui3DPane implements IContentRenderer{
         material.backFaceCulling = false
         mesh.material = material
         return mesh
+    }
+
+    private drawText(texture: DynamicTexture, node: SceneVisualNode, text: string): void {
+        const { width, height } = getSceneTextTextureSize(node)
+        drawSceneText(texture.getContext() as CanvasRenderingContext2D, width, height, node, text)
+        texture.update()
     }
 
     private updateGizmoSpace(): void {

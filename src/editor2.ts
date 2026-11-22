@@ -56,15 +56,27 @@ const wam_loader = new WamLoaderPane(host!!,audioContext!!)
 const thumbnail_reference = new WamThumbnailReference(wam_loader.wam, wam_loader.url)
 const view_3d = new WamGui3DPane()
 const editor = new WamEditorPane(wam_loader.wam, view_3d.container, thumbnail_reference)
+let sceneAdapter: ReturnType<typeof createWamSceneAdapter> | null = null
+wam_loader.gui.observable.register(({ to }) => {
+    sceneAdapter?.connectProgramControlGui(to)
+})
 wam_loader.wam.observable.register(async ({ to }) => {
     if (!to) {
+        sceneAdapter?.connectProgramControlGui(null)
+        sceneAdapter = null
         view_3d.setSceneComponentAdapter(null)
         return
     }
     try {
         const adapter = createWamSceneAdapter(to.audioNode)
+        sceneAdapter = adapter
+        adapter.connectProgramControlGui(wam_loader.gui.value)
         const parameters = await readWamParameterMetadata(to.audioNode)
         if (wam_loader.wam.value === to) view_3d.setSceneComponentAdapter(adapter, parameters)
+        else if (sceneAdapter === adapter) {
+            adapter.connectProgramControlGui(null)
+            sceneAdapter = null
+        }
     } catch (error) {
         console.error("Unable to connect the 3D scene controls to the loaded WAM", error)
     }

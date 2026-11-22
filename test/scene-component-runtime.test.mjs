@@ -143,3 +143,32 @@ test("momentary and display behaviors handle events and remain safe when targets
     await display.setNormalizedValue(1);
     assert.equal(changes.at(-1), 0.5);
 });
+
+test("event-bound controls initialize and follow their externally stored values", async () => {
+    let value = 0.75;
+    let listener;
+    const changes = [];
+    const runtime = new SceneComponentRuntime({
+        behavior: "rotary",
+        pivot: [0, 0, 0],
+        axis: [0, 0, 1],
+        binding: { endpoint_id: "program-digit", endpoint_type: "event" },
+    }, {
+        readParameter: () => 0,
+        writeParameter: () => {},
+        readEventValue: () => value,
+        subscribeEventValue: (_id, callback) => {
+            listener = callback;
+            return () => { listener = undefined; };
+        },
+        emitEvent: () => {},
+    }, { onValueChange: next => changes.push(next) });
+
+    await runtime.initialize();
+    assert.equal(runtime.normalizedValue, 0.75);
+    value = 0.25;
+    listener(value);
+    assert.equal(runtime.normalizedValue, 0.25);
+
+    runtime.dispose();
+});

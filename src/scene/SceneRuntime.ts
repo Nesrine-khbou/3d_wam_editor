@@ -34,6 +34,8 @@ import {
 import { createSceneMaterial } from "./SceneMaterialRenderer.ts";
 import type { SceneMaterialAssets } from "./SceneMaterialRenderer.ts";
 import { createScenePrimitiveMesh } from "./ScenePrimitiveRenderer.ts";
+import { formatSceneValueDisplay } from "./SceneValueDisplay.ts";
+import { drawSceneText, getSceneTextTextureSize } from "./SceneTextRenderer.ts";
 import { importGltfAsset } from "./SceneAssetPipeline.ts";
 import type { ImportedSceneAsset, SceneAssetFile } from "./SceneAssetPipeline.ts";
 
@@ -59,6 +61,8 @@ export class SceneRuntime {
     private readonly nodes = new Map<string, TransformNode>();
     private readonly meshes = new Map<string, AbstractMesh>();
     private readonly components = new Map<string, SceneComponentRuntime>();
+    private readonly dynamicText = new Map<string, { node: SceneVisualNode; texture: DynamicTexture }>();
+    private readonly valueUnsubscribers: Array<() => void> = [];
     private readonly importedAssets: ImportedSceneAsset[] = [];
     private disposed = false;
     private initialized = false;
@@ -97,6 +101,7 @@ export class SceneRuntime {
         if (this.initialized) return;
         await this.loadImportedNodes();
         await Promise.all([...this.components.values()].map(component => component.initialize()));
+        await this.initializeValueDisplays();
         this.initialized = true;
     }
 
@@ -133,6 +138,8 @@ export class SceneRuntime {
         this.disposed = true;
         this.pointerObserver?.remove();
         this.pointerObserver = null;
+        for (const unsubscribe of this.valueUnsubscribers) unsubscribe();
+        this.valueUnsubscribers.length = 0;
         for (const component of this.components.values()) component.dispose();
         this.components.clear();
         for (const asset of this.importedAssets) asset.dispose();
@@ -285,17 +292,13 @@ export class SceneRuntime {
 
     private createTextMesh(node: SceneVisualNode): Mesh {
         const size = node.size ?? [1, 0.3];
-        const texture = new DynamicTexture(`${node.id}:runtime-text`, { width: 1024, height: 256 }, this.scene, true);
+        const texture = new DynamicTexture(`${node.id}:runtime-text`, getSceneTextTextureSize(node), this.scene, true);
         texture.hasAlpha = true;
-        const context = texture.getContext() as CanvasRenderingContext2D;
-        context.clearRect(0, 0, 1024, 256);
-        context.fillStyle = "white";
-        context.font = `${Math.max(12, Math.round((node.font_size ?? 48) * 2))}px ${node.font_family ?? "Arial"}`;
-        context.textAlign = "center";
-        context.textBaseline = "middle";
-        context.fillText(node.text ?? "", 512, 128);
-        texture.update();
+        this.drawText(texture, node, node.text ?? "");
+        if (node.value_binding) this.dynamicText.set(node.id, { node, texture });
         const mesh = MeshBuilder.CreatePlane(node.name, { width: size[0], height: size[1] }, this.scene);
+        mesh.rotation.y = Math.PI;
+        mesh.isPickable = false;
         const material = new StandardMaterial(`${node.id}:runtime-text-material`, this.scene);
         material.diffuseTexture = texture;
         material.opacityTexture = texture;
@@ -303,6 +306,49 @@ export class SceneRuntime {
         material.backFaceCulling = false;
         mesh.material = material;
         return mesh;
+    }
+
+    private async initializeValueDisplays(): Promise<void> {
+        for (const { node } of this.dynamicText.values()) {
+            const binding = node.value_binding!;
+            if (!this.options.wam) {
+                throw new Error(`Display "${node.id}" requires a WAM adapter for "${binding.endpoint_id}"`);
+            }
+            if (binding.source === "parameter") {
+                if (!this.options.wam.subscribeParameter) {
+                    throw new Error(`Display "${node.id}" requires parameter change subscriptions`);
+                }
+                const unsubscribe = this.options.wam.subscribeParameter(
+                    binding.endpoint_id,
+                    value => this.updateValueDisplay(node.id, value),
+                );
+                this.valueUnsubscribers.push(unsubscribe);
+                this.updateValueDisplay(node.id, await this.options.wam.readParameter(binding.endpoint_id));
+            } else {
+                if (!this.options.wam.subscribeStateValue || !this.options.wam.readStateValue) {
+                    throw new Error(`Display "${node.id}" requires WAM stored-state support for "${binding.endpoint_id}"`);
+                }
+                const unsubscribe = this.options.wam.subscribeStateValue(
+                    binding.endpoint_id,
+                    value => this.updateValueDisplay(node.id, value),
+                );
+                this.valueUnsubscribers.push(unsubscribe);
+                this.updateValueDisplay(node.id, await this.options.wam.readStateValue(binding.endpoint_id));
+            }
+        }
+    }
+
+    private updateValueDisplay(nodeId: string, value: unknown): void {
+        const display = this.dynamicText.get(nodeId);
+        if (!display) return;
+        const binding = display.node.value_binding!;
+        this.drawText(display.texture, display.node, formatSceneValueDisplay(binding, value, nodeId));
+    }
+
+    private drawText(texture: DynamicTexture, node: SceneVisualNode, text: string): void {
+        const { width, height } = getSceneTextTextureSize(node);
+        drawSceneText(texture.getContext() as CanvasRenderingContext2D, width, height, node, text);
+        texture.update();
     }
 
     private assertActive(): void {

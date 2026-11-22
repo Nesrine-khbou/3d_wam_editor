@@ -162,6 +162,11 @@ export interface SceneVisualNode extends SceneNodeBase {
     kind: "visual";
     visual_type: "mesh" | "text" | "decal";
     text?: string;
+    value_binding?: {
+        source: "parameter" | "state";
+        endpoint_id: string;
+        format: "integer" | "program_digit_hundreds" | "program_digit_tens" | "program_digit_ones" | "text";
+    };
     font_family?: string;
     font_size?: number;
     decal_asset?: SceneAssetReference;
@@ -606,6 +611,23 @@ function readNode(
             if (fontSize !== undefined && fontSize <= 0) throw new RangeError(`scene.nodes[${index}].font_size must be greater than 0`);
             const size = source.size === undefined ? undefined : readTuple(source.size, `scene.nodes[${index}].size`, 2, [1, 1]) as [number, number];
             if (size?.some(value => value <= 0)) throw new RangeError(`scene.nodes[${index}].size values must be greater than 0`);
+            let valueBinding: SceneVisualNode["value_binding"];
+            if (source.value_binding !== undefined) {
+                const binding = requireRecord(source.value_binding, `scene.nodes[${index}].value_binding`);
+                if (binding.source !== "parameter" && binding.source !== "state") {
+                    throw new TypeError(`scene.nodes[${index}].value_binding.source must be "parameter" or "state"`);
+                }
+                const endpointId = requireId(binding.endpoint_id, `scene.nodes[${index}].value_binding.endpoint_id`);
+                const format = binding.format;
+                if (!["integer", "program_digit_hundreds", "program_digit_tens", "program_digit_ones", "text"].includes(String(format))) {
+                    throw new TypeError(`scene.nodes[${index}].value_binding.format is unsupported`);
+                }
+                valueBinding = {
+                    source: binding.source,
+                    endpoint_id: endpointId,
+                    format: format as NonNullable<SceneVisualNode["value_binding"]>["format"],
+                };
+            }
             const decalAsset = source.decal_asset === undefined
                 ? undefined
                 : readAssetReference(source.decal_asset, `scene.nodes[${index}].decal_asset`, assetIds);
@@ -614,6 +636,7 @@ function readNode(
                 kind: "visual",
                 visual_type: visualType,
                 ...(text === undefined ? {} : { text }),
+                ...(valueBinding === undefined ? {} : { value_binding: valueBinding }),
                 ...(fontFamily === undefined ? {} : { font_family: fontFamily }),
                 ...(fontSize === undefined ? {} : { font_size: fontSize }),
                 ...(size === undefined ? {} : { size }),

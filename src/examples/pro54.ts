@@ -2,6 +2,7 @@ import type {
     SceneInteractionBehavior,
     SceneMaterial,
     SceneNode,
+    SceneVisualNode,
     WamGuiSceneDocument,
 } from "../descriptor/WamGuiScene.ts";
 import type { WAMGuiInitCode } from "../WamGUIGenerator.ts";
@@ -28,8 +29,14 @@ const materials: SceneMaterial[] = [
     { id: "pointer", name: "Cream Pointer", base_color: [0.72, 0.68, 0.57, 1], metallic: 0.10, roughness: 0.52, alpha_mode: "opaque" as const },
     { id: "switch-dark", name: "Switch Dark", base_color: [0.035, 0.035, 0.033, 1], metallic: 0.10, roughness: 0.60, alpha_mode: "opaque" as const },
     { id: "led-red", name: "Red LED", base_color: [0.72, 0.015, 0.015, 1], metallic: 0, roughness: 0.28, emissive_color: [0.55, 0.008, 0.008], alpha_mode: "opaque" as const },
+    { id: "program-button-off", name: "Program Button Off", base_color: [0.20, 0.19, 0.17, 1], metallic: 0.18, roughness: 0.34, alpha_mode: "opaque" as const },
+    { id: "program-button-on", name: "Program Button On", base_color: [0.82, 0.80, 0.73, 1], metallic: 0.16, roughness: 0.28, emissive_color: [0.13, 0.12, 0.08], alpha_mode: "opaque" as const },
+    { id: "record-button-off", name: "Record Button Off", base_color: [0.24, 0.07, 0.025, 1], metallic: 0.08, roughness: 0.36, alpha_mode: "opaque" as const },
+    { id: "record-button-on", name: "Record Button On", base_color: [0.96, 0.31, 0.055, 1], metallic: 0.05, roughness: 0.26, emissive_color: [0.48, 0.09, 0.012], alpha_mode: "opaque" as const },
+    { id: "group-line", name: "Control Group Line", base_color: [0.24, 0.21, 0.17, 1], metallic: 0.12, roughness: 0.52, alpha_mode: "opaque" as const },
     { id: "key-white", name: "Warm White Key", base_color: [0.82, 0.78, 0.68, 1], metallic: 0, roughness: 0.44, alpha_mode: "opaque" as const },
     { id: "key-black", name: "Black Key", base_color: [0.018, 0.018, 0.017, 1], metallic: 0.05, roughness: 0.50, alpha_mode: "opaque" as const },
+    { id: "display-dark", name: "Display Dark Red", base_color: [0.055, 0.008, 0.006, 1], metallic: 0, roughness: 0.38, emissive_color: [0.12, 0.008, 0.004], alpha_mode: "opaque" as const },
 ];
 
 function transform(position: [number, number, number] = [0, 0, 0], rotation: [number, number, number] = [0, 0, 0]): {
@@ -67,12 +74,22 @@ function primitive(
     });
 }
 
-function text(id: string, name: string, parent: string, value: string, position: [number, number, number], size: [number, number]): void {
+function text(
+    id: string,
+    name: string,
+    parent: string,
+    value: string,
+    position: [number, number, number],
+    size: [number, number],
+    value_binding?: SceneVisualNode["value_binding"],
+    fontSize = 0.18,
+): void {
     nodes.push({
         id, name, kind: "visual", visual_type: "text", parent,
         transform: transform(position),
         pivot: [0, 0, 0], visible: true, locked: false,
-        text: value, font_family: "Arial", font_size: 0.18, size,
+        text: value, font_family: "Arial", font_size: fontSize, size,
+        ...(value_binding ? { value_binding } : {}),
         material_refs: [{ material_id: "pointer" }],
     });
 }
@@ -81,6 +98,8 @@ const referenceWidth = 762;
 const referenceHeight = 358;
 const instrumentWidth = 1.60;
 const instrumentHeight = 0.74;
+const keyboardLipWidth = 1.42;
+const performanceWheelOffsetX = 0.015;
 
 function referencePosition(x: number, y: number): [number, number] {
     return [
@@ -95,6 +114,10 @@ function referenceSize(width: number, height: number): [number, number] {
         height / referenceHeight * instrumentHeight,
     ];
 }
+
+const keyboardOffsetX = referencePosition(84, 0)[0]
+    + performanceWheelOffsetX
+    - keyboardLipWidth / 2;
 
 function interactiveKnob(spec: ControlSpec, parent: string, position: [number, number, number], radius = 0.022): void {
     const boolean = spec.boolean === true;
@@ -196,11 +219,130 @@ function interactiveSlider(spec: ControlSpec, parent: string, position: [number,
         [0, 0, 0], "panel-edge");
 }
 
+function interactiveEvent(
+    id: string,
+    name: string,
+    endpointId: string,
+    parent: string,
+    position: [number, number, number],
+    behavior: SceneInteractionBehavior,
+): void {
+    nodes.push({
+        id,
+        name,
+        kind: "interactive",
+        parent,
+        transform: transform(position),
+        pivot: [0, 0, 0],
+        visible: true,
+        locked: false,
+        interaction: {
+            behavior,
+            pivot: [0, 0, 0],
+            axis: [0, 0, 1],
+            input_mapping: { mode: behavior === "rotary" ? "angular" : "button", sensitivity: 1 },
+            binding: { endpoint_id: endpointId, endpoint_type: "event", label: name },
+        },
+    });
+}
+
+function interactiveValueDisplay(
+    spec: ControlSpec,
+    parent: string,
+    position: [number, number, number],
+    size: [number, number],
+): void {
+    const minimum = spec.minimum ?? 0;
+    const maximum = spec.maximum ?? 100;
+    const defaultValue = spec.default ?? (maximum - minimum) / 2;
+    nodes.push({
+        id: `${spec.id}_Control`,
+        name: spec.label,
+        kind: "interactive",
+        parent,
+        transform: transform(position),
+        pivot: [0, 0, 0],
+        visible: true,
+        locked: false,
+        interaction: {
+            behavior: "rotary",
+            pivot: [0, 0, 0],
+            axis: [0, 0, 1],
+            input_mapping: { mode: "angular", sensitivity: 1 },
+            binding: {
+                endpoint_id: spec.id,
+                endpoint_type: "parameter",
+                label: spec.label,
+                mapping: {
+                    minimum,
+                    maximum,
+                    step: spec.step ?? 0,
+                    default: defaultValue,
+                    clamp: "clamp",
+                },
+            },
+        },
+    });
+    primitive(`${spec.id}_ScreenFrame`, `${spec.label} screen frame`, `${spec.id}_Control`, "rounded",
+        { width: size[0], height: size[1], depth: 0.008, radius: 0.003, segments: 3 },
+        [0, 0, 0.002], "frame-black");
+    primitive(`${spec.id}_Screen`, `${spec.label} screen`, `${spec.id}_Control`, "rounded",
+        { width: size[0] * 0.78, height: size[1] * 0.72, depth: 0.003, radius: 0.001, segments: 3 },
+        [0, 0, 0.008], "display-dark");
+    text(`${spec.id}_Readout`, `${spec.label} readout`, `${spec.id}_Control`, "5",
+        [0, 0, 0.011], [size[0] * 0.72, size[1] * 0.58],
+        { source: "parameter", endpoint_id: spec.id, format: "integer" }, 0.01);
+}
+
+function programDigitControl(
+    id: string,
+    digit: "hundreds" | "tens" | "ones",
+    x: number,
+): void {
+    const [positionX, positionY] = referencePosition(x, 173);
+    interactiveEvent(id, `Program ${digit} digit`, `pro54:program-digit-${digit}`, "Displays",
+        [positionX, positionY, 0.306], "rotary");
+    primitive(`${id}_Frame`, `Program ${digit} display frame`, id, "rounded",
+        { width: 0.023, height: 0.031, depth: 0.008, radius: 0.003, segments: 3 },
+        [0, 0, 0.002], "frame-black");
+    primitive(`${id}_Screen`, `Program ${digit} screen`, id, "rounded",
+        { width: 0.016, height: 0.024, depth: 0.003, radius: 0.001, segments: 3 },
+        [0, 0, 0.008], "display-dark");
+    const format = digit === "hundreds"
+        ? "program_digit_hundreds"
+        : digit === "tens" ? "program_digit_tens" : "program_digit_ones";
+    text(`${id}_Readout`, `Program ${digit} readout`, id, "1",
+        [0, 0, 0.011], [0.014, 0.019],
+        { source: "state", endpoint_id: "currentProgram", format }, 0.014);
+}
+
+function programButton(id: string, label: string, endpointId: string, x: number, behavior: SceneInteractionBehavior): void {
+    const [positionX, positionY] = referencePosition(x, 173);
+    interactiveEvent(id, label, endpointId, "Displays", [positionX, positionY, 0.306], behavior);
+    const isSelect = /^ProgramButton[1-8]$/.test(id);
+    const width = isSelect ? 0.030 : 0.029;
+    const height = isSelect ? 0.038 : 0.040;
+    primitive(`${id}_SwitchBase`, `${label} button bezel`, id, "rounded",
+        { width: width * 1.18, height: height * 1.12, depth: 0.013, radius: 0.004, segments: 4 },
+        [0, 0, 0.001], "frame-black");
+    primitive(`${id}_SwitchCap`, `${label} cap`, id, "rounded",
+        { width, height, depth: 0.016, radius: 0.004, segments: 4 },
+        [0, 0, 0.009], id === "ProgrammerRecord" ? "record-button-off" : "program-button-off");
+    if (isSelect) {
+        text(`${id}_Label`, `${label} label`, id, label.slice(-1),
+            [0, 0, 0.019], [width * 0.82, height * 0.78], undefined, 0.022);
+    } else {
+        const labelText = id === "ProgrammerRecord" ? "REC" : label.toUpperCase();
+        text(`${id}_Label`, `${label} label`, id, labelText,
+            [0, -0.043, 0.019], [0.040, 0.024], undefined, 0.019);
+    }
+}
+
 group("Pro54", "Pro54");
 group("Chassis", "Chassis", "Pro54");
 primitive("Chassis_Main", "Main chassis", "Chassis", "rounded",
-    { width: 1.60, height: 0.74, depth: 0.52, radius: 0.025, segments: 8 },
-    [0, 0.37, 0], "frame-black");
+    { width: 1.64, height: 0.76, depth: 0.52, radius: 0.025, segments: 8 },
+    [0, 0.38, 0], "frame-black");
 primitive("Panel_Main", "Main control panel", "Chassis", "rounded",
     { width: 1.56, height: 0.51, depth: 0.025, radius: 0.012, segments: 6 },
     [0, 0.49, 0.272], "panel-dark");
@@ -208,8 +350,8 @@ primitive("WoodStrip", "Wood strip", "Chassis", "rounded",
     { width: 1.56, height: 0.075, depth: 0.032, radius: 0.008, segments: 5 },
     [0, 0.194, 0.285], "wood");
 primitive("Keyboard_Bed", "Keyboard bed", "Chassis", "rounded",
-    { width: 1.42, height: 0.21, depth: 0.035, radius: 0.008, segments: 5 },
-    [0, 0.105, 0.300], "frame-black");
+    { width: keyboardLipWidth, height: 0.21, depth: 0.035, radius: 0.008, segments: 5 },
+    [keyboardOffsetX, 0.105, 0.300], "frame-black");
 
 group("Controls", "Controls", "Pro54");
 
@@ -412,6 +554,82 @@ const controlGroups: Array<{ section: string; specs: ControlSpec[] }> = [
     { section: "Master", specs: master },
 ];
 
+const controlPanelLabels: Record<string, string> = {
+    PolyModFilterEnv: "FILT ENV",
+    PolyModOscB: "OSC B",
+    PolyModFreqA: "FREQ",
+    PolyModPWA: "PWA",
+    PolyModFilt: "FILT",
+    OscAFreq: "FREQ",
+    OscASaw: "SAW",
+    OscAPulse: "PULSE",
+    OscAPW: "PW",
+    OscASync: "SYNC",
+    MixerOscALevel: "OSC A",
+    MixerOscBLevel: "OSC B",
+    MixerNoiseLevel: "NOISE",
+    ExternalInputLevel: "EXT IN",
+    FilterCutoff: "CUTOFF",
+    FilterResonance: "RESO",
+    FilterEnvAmt: "ENV AMT",
+    FilterKeyboardTracking: "KBD",
+    FilterHPF: "HPF",
+    FilterInvertEnv: "INV",
+    FilterAttack: "ATTACK",
+    FilterDecay: "DECAY",
+    FilterSustain: "SUSTAIN",
+    FilterRelease: "RELEASE",
+    DelayTime: "TIME",
+    DelaySpread: "SPREAD",
+    DelayDepth: "DEPTH",
+    DelayRate: "RATE",
+    DelayFeedback: "FBACK",
+    DelayHiCut: "LO CUT",
+    DelayLoCut: "HI CUT",
+    DelayINV: "INV",
+    DelayON: "ON",
+    DelayWet: "WET",
+    DelaySync: "SYNC",
+    DelayMidi: "MIDI",
+    LfoMidiSync: "MIDI",
+    LfoFrequency: "FREQ",
+    LfoShapeSaw: "SAW",
+    LfoShapeTri: "TRI",
+    LfoShapePulse: "PULSE",
+    OscBFreq: "FREQ",
+    OscBFreqFine: "FINE",
+    OscBShapeSaw: "SAW",
+    OscBShapeTri: "TRI",
+    OscBShapePulse: "PULSE",
+    OscBPWAmount: "PW",
+    OscBSubOsc: "LOW FREQ",
+    OscBKKeyboardTracking: "KBD",
+    WheelModulationLfoNoise: "LFO NOISE",
+    WheelModulationFreqOscA: "FREQ A",
+    WheelModulationFreqOscB: "FREQ B",
+    WheelModulationPWA: "PWA",
+    WheelModulationPWB: "PWB",
+    WheelModulationFilter: "FILT",
+    Glide: "GLIDE",
+    Unison: "UNISON",
+    Release: "RELEASE",
+    Velocity: "VEL",
+    Repeat: "TRIG",
+    Drone: "HOLD",
+    AmplifierAttack: "ATTACK",
+    AmplifierDecay: "DECAY",
+    AmplifierSustain: "SUSTAIN",
+    AmplifierRelease: "RELEASE",
+    Analog: "ANALOG",
+    MasterTune: "TUNE",
+    Volume: "VOLUME",
+    ModWheel: "MOD",
+    PitchBend: "PITCH",
+    FilterVersion: "FILTER",
+    ActiveVoices: "VOICES",
+    TestTone: "A-440",
+};
+
 const referencePanels = [
     { id: "PolyMod", label: "POLY-MOD", left: 10, top: 8, width: 146, height: 48 },
     { id: "OscillatorA", label: "OSCILLATOR A", left: 156, top: 8, width: 146, height: 48 },
@@ -428,14 +646,50 @@ const referencePanels = [
     { id: "Master", label: "MASTER", left: 596, top: 154, width: 158, height: 48 },
 ];
 
+const drawnPanelLines = new Set<string>();
+function addPanelOutline(
+    panel: { id: string; label: string; left: number; top: number; width: number; height: number },
+    z = 0.301,
+    worldOffsetX = 0,
+): void {
+    const right = panel.left + panel.width;
+    const bottom = panel.top + panel.height;
+    const edges = [
+        ["Top", panel.left, panel.top, right, panel.top],
+        ["Bottom", panel.left, bottom, right, bottom],
+        ["Left", panel.left, panel.top, panel.left, bottom],
+        ["Right", right, panel.top, right, bottom],
+    ] as const;
+    for (const [edge, x1, y1, x2, y2] of edges) {
+        const key = `${Math.min(x1, x2)},${Math.min(y1, y2)},${Math.max(x1, x2)},${Math.max(y1, y2)}`;
+        if (drawnPanelLines.has(key)) continue;
+        drawnPanelLines.add(key);
+        const horizontal = y1 === y2;
+        const [x, y] = referencePosition((x1 + x2) / 2, (y1 + y2) / 2);
+        const [width, height] = horizontal
+            ? referenceSize(x2 - x1, 1.8)
+            : referenceSize(1.8, y2 - y1);
+        primitive(
+            `GroupLine_${panel.id}_${edge}`,
+            `${panel.label} grouping line`,
+            "Controls",
+            "box",
+            { width, height, depth: 0.003 },
+            [x + worldOffsetX, y, z],
+            "group-line",
+        );
+    }
+}
+
 for (const panel of referencePanels) {
     const [x, y] = referencePosition(panel.left + panel.width / 2, panel.top + panel.height / 2);
     const [width, height] = referenceSize(panel.width, panel.height);
     primitive(`Panel_${panel.id}`, `${panel.label} panel`, "Controls", "rounded",
         { width, height, depth: 0.008, radius: 0.003, segments: 3 },
         [x, y, 0.294], "panel-edge");
+    addPanelOutline(panel);
     if (panel.label) {
-        const labelYpx = panel.top >= 150 ? panel.top + panel.height - 5 : panel.top + 4;
+        const labelYpx = panel.top + 4;
         const [labelX, labelY] = referencePosition(panel.left + panel.width / 2, labelYpx);
         text(`Label_${panel.id}`, `${panel.label} label`, "Controls", panel.label,
             [labelX, labelY, 0.301], [Math.min(0.24, width * 0.78), 0.018]);
@@ -451,28 +705,103 @@ for (const [id, label, y] of [
         [x, labelY, 0.301], [0.22, 0.016]);
 }
 
+const wheelMountBounds = { id: "WheelControls", label: "Pitch and mod wheels", left: 8, top: 256, width: 76, height: 94 };
+const [wheelMountX, wheelMountY] = referencePosition(
+    wheelMountBounds.left + wheelMountBounds.width / 2,
+    wheelMountBounds.top + wheelMountBounds.height / 2,
+);
+const [wheelMountWidth, wheelMountHeight] = referenceSize(wheelMountBounds.width, wheelMountBounds.height);
+primitive("WheelControls_Mount", "Pitch and mod wheel housing", "Chassis", "rounded",
+    { width: wheelMountWidth, height: wheelMountHeight, depth: 0.040, radius: 0.010, segments: 5 },
+    [wheelMountX + performanceWheelOffsetX, wheelMountY, 0.310], "frame-black");
+primitive("WheelControls_Plate", "Pitch and mod wheel plate", "Chassis", "rounded",
+    { width: wheelMountWidth - 0.012, height: wheelMountHeight - 0.014, depth: 0.008, radius: 0.003, segments: 4 },
+    [wheelMountX + performanceWheelOffsetX, wheelMountY, 0.332], "panel-dark");
+addPanelOutline(wheelMountBounds, 0.337, performanceWheelOffsetX);
+for (const [id, label, x] of [
+    ["PitchBend", "PITCH", 32],
+    ["ModWheel", "MOD", 60],
+] as const) {
+    const [labelX, labelY] = referencePosition(x, 344);
+    text(`ControlLabel_${id}`, `${label} wheel label`, "Controls", label,
+        [labelX + performanceWheelOffsetX, labelY, 0.341], [0.048, 0.020], undefined, 0.016);
+}
+
+const allPanelControlSpecs = controlGroups.flatMap(layout => layout.specs);
+const panelControlRadii = new Map<string, number>();
+if (Object.keys(controlPanelLabels).length !== allPanelControlSpecs.length
+    || allPanelControlSpecs.some(spec => !controlPanelLabels[spec.id])) {
+    throw new Error("Every Pro54 parameter control must have a concise panel label");
+}
+
+for (const spec of allPanelControlSpecs) {
+    if (spec.id === "PitchBend" || spec.id === "ModWheel") continue;
+    const [centerX, centerY] = referenceControlCenters[spec.id];
+    const sameRow = allPanelControlSpecs
+        .filter(candidate => candidate.id !== spec.id
+            && referenceControlCenters[candidate.id][1] === centerY)
+        .map(candidate => Math.abs(referenceControlCenters[candidate.id][0] - centerX));
+    const nearestGap = sameRow.length ? Math.min(...sameRow) : Number.POSITIVE_INFINITY;
+    const radius = Number.isFinite(nearestGap)
+            ? Math.min(0.020, referenceSize(Math.max(8, (nearestGap - 4) / 2), 0)[0])
+            : 0.020;
+    panelControlRadii.set(spec.id, radius);
+    const containingPanel = referencePanels
+        .filter(panel => centerX >= panel.left && centerX <= panel.left + panel.width
+            && centerY >= panel.top && centerY <= panel.top + panel.height)
+        .sort((a, b) => a.width * a.height - b.width * b.height)[0];
+    const panelInset = containingPanel
+        ? Math.min(centerX - containingPanel.left, containingPanel.left + containingPanel.width - centerX)
+        : 24;
+    const availableWidth = Math.max(12, Math.min(
+        42,
+        Number.isFinite(nearestGap) ? nearestGap - 1 : 42,
+        panelInset * 2 - 2,
+    ));
+    const labelY = centerY + 16;
+    const [labelX, labelWorldY] = referencePosition(centerX, labelY);
+    const [labelWidth, labelHeight] = referenceSize(availableWidth, 9);
+    text(
+        `ControlLabel_${spec.id}`,
+        `${spec.label} label`,
+        "Controls",
+        controlPanelLabels[spec.id],
+        [labelX, labelWorldY, 0.301],
+        [labelWidth, labelHeight],
+        undefined,
+        0.014,
+    );
+}
+
 for (const layout of controlGroups) {
     for (const spec of layout.specs) {
         const center = referenceControlCenters[spec.id];
         if (!center) throw new Error(`Missing Pro54 reference position for "${spec.id}"`);
         const [x, y] = referencePosition(...center);
         const position: [number, number, number] = [
-            x,
+            x + (spec.id === "PitchBend" || spec.id === "ModWheel" ? performanceWheelOffsetX : 0),
             y,
             spec.id === "PitchBend" || spec.id === "ModWheel" ? 0.358 : 0.306,
         ];
-        if (spec.id === "PitchBend" || spec.id === "ModWheel") {
+        if (spec.id === "ActiveVoices") {
+            interactiveValueDisplay(spec, `Section_${layout.section}`, position, [0.043, 0.030]);
+        } else if (spec.id === "PitchBend" || spec.id === "ModWheel") {
             interactiveSlider(spec, `Section_${layout.section}`, position);
         } else {
-            interactiveKnob(spec, `Section_${layout.section}`, position, spec.boolean ? 0.018 : 0.025);
+            interactiveKnob(
+                spec,
+                `Section_${layout.section}`,
+                position,
+                spec.boolean ? 0.018 : panelControlRadii.get(spec.id) ?? 0.020,
+            );
         }
     }
 }
 
 group("Keyboard", "Keyboard", "Pro54");
 primitive("Keyboard_FrontLip", "Keyboard front lip", "Keyboard", "rounded",
-    { width: 1.42, height: 0.020, depth: 0.035, radius: 0.004, segments: 3 },
-    [0, 0.012, 0.350], "frame-black");
+    { width: keyboardLipWidth, height: 0.020, depth: 0.035, radius: 0.004, segments: 3 },
+    [keyboardOffsetX, 0.012, 0.350], "frame-black");
 
 // The reused LivePianoN3D keyboard covers MIDI 36–84: 49 chromatic keys,
 // comprising 29 white keys and 20 black keys.
@@ -484,7 +813,7 @@ const whiteNotes = Array.from({ length: lastMidiNote - firstMidiNote + 1 }, (_, 
 const whiteKeyCount = whiteNotes.length;
 const whiteKeyWidth = 1.32 / whiteKeyCount;
 for (let index = 0; index < whiteNotes.length; index++) {
-    const x = 0.66 - whiteKeyWidth / 2 - index * whiteKeyWidth;
+    const x = keyboardOffsetX + 0.66 - whiteKeyWidth / 2 - index * whiteKeyWidth;
     primitive(`WhiteKey_${whiteNotes[index]}`, `White key MIDI ${whiteNotes[index]}`, "Keyboard", "box",
         { width: whiteKeyWidth * 0.88, height: 0.018, depth: 0.205 },
         [x, 0.105, 0.350], "key-white");
@@ -493,18 +822,38 @@ for (let index = 0; index < whiteNotes.length; index++) {
 for (let note = firstMidiNote; note <= lastMidiNote; note++) {
     if (!blackPitchClasses.has(note % 12)) continue;
     const whiteKeysBefore = whiteNotes.filter(whiteNote => whiteNote < note).length;
-    const x = 0.66 - whiteKeyWidth * whiteKeysBefore;
+    const x = keyboardOffsetX + 0.66 - whiteKeyWidth * whiteKeysBefore;
     primitive(`BlackKey_${note}`, `Black key MIDI ${note}`, "Keyboard", "box",
         { width: whiteKeyWidth * 0.58, height: 0.024, depth: 0.128 },
         [x, 0.125, 0.385], "key-black");
 }
 
 group("Displays", "Displays", "Pro54");
-primitive("ProgramDisplayBezel", "Program display bezel", "Displays", "rounded",
-    { width: 0.105, height: 0.060, depth: 0.008, radius: 0.004, segments: 4 },
-    [...referencePosition(261, 173), 0.305], "frame-black");
-text("ProgramDisplay", "Program display", "Displays", "05",
-    [...referencePosition(261, 173), 0.311], [0.090, 0.040]);
+programDigitControl("ProgramDigitHundreds", "hundreds", 251);
+programDigitControl("ProgramDigitTens", "tens", 261);
+programDigitControl("ProgramDigitOnes", "ones", 271);
+programButton("ProgrammerRecord", "Record", "pro54:record", 180.5, "toggle");
+programButton("ProgrammerFile", "File", "pro54:file-mode", 208.5, "toggle");
+programButton("ProgrammerBank", "Bank", "pro54:bank-mode", 228.5, "toggle");
+for (let program = 1; program <= 8; program++) {
+    programButton(
+        `ProgramButton${program}`,
+        `Program ${program}`,
+        `pro54:program-select-${program}`,
+        272.5 + program * 20,
+        "toggle",
+    );
+}
+const [patchNameX, patchNameY] = referencePosition(517, 172.5);
+primitive("ProgramNameFrame", "Program name screen frame", "Displays", "rounded",
+    { width: 0.278, height: 0.042, depth: 0.008, radius: 0.003, segments: 3 },
+    [patchNameX, patchNameY, 0.305], "frame-black");
+primitive("ProgramNameScreen", "Program name screen", "Displays", "rounded",
+    { width: 0.258, height: 0.027, depth: 0.003, radius: 0.001, segments: 3 },
+    [patchNameX, patchNameY, 0.311], "display-dark");
+text("ProgramName", "Program name", "Displays", "PATCH",
+    [patchNameX, patchNameY, 0.315], [0.245, 0.020],
+    { source: "state", endpoint_id: "patchName", format: "text" }, 0.018);
 
 const allParameterSpecs = [
     ...polyMod,
@@ -605,7 +954,7 @@ const scene: WamGuiSceneDocument = {
             reuse: "LivePianoN3D",
             range: [36, 84],
             node_id: "Keyboard",
-            position: [0, 0.105, 0.350],
+            position: [keyboardOffsetX, 0.105, 0.350],
             root_scale: [-1.32, 1, 1.5],
         },
     },
