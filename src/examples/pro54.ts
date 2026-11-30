@@ -37,6 +37,15 @@ const materials: SceneMaterial[] = [
     { id: "key-white", name: "Warm White Key", base_color: [0.82, 0.78, 0.68, 1], metallic: 0, roughness: 0.44, alpha_mode: "opaque" as const },
     { id: "key-black", name: "Black Key", base_color: [0.018, 0.018, 0.017, 1], metallic: 0.05, roughness: 0.50, alpha_mode: "opaque" as const },
     { id: "display-dark", name: "Display Dark Red", base_color: [0.055, 0.008, 0.006, 1], metallic: 0, roughness: 0.38, emissive_color: [0.12, 0.008, 0.004], alpha_mode: "opaque" as const },
+    { id: "midi-lamp-housing", name: "MIDI Lamp Housing", base_color: [0.025, 0.023, 0.021, 1], metallic: 0.16, roughness: 0.48, alpha_mode: "opaque" as const },
+    { id: "midi-lamp-off", name: "MIDI Lamp Off", base_color: [0.19, 0.012, 0.009, 1], metallic: 0, roughness: 0.30, emissive_color: [0.045, 0.002, 0.001], alpha_mode: "opaque" as const },
+    { id: "midi-lamp-on", name: "MIDI Lamp On", base_color: [1, 0.025, 0.012, 1], metallic: 0, roughness: 0.24, emissive_color: [1, 0.012, 0.004], alpha_mode: "opaque" as const },
+    { id: "filter-lamp-new-aa-off", name: "NEW AA Lamp Off", base_color: [0.025, 0.045, 0.18, 1], metallic: 0, roughness: 0.30, emissive_color: [0.004, 0.008, 0.035], alpha_mode: "opaque" as const },
+    { id: "filter-lamp-new-off", name: "NEW Lamp Off", base_color: [0.18, 0.015, 0.008, 1], metallic: 0, roughness: 0.30, emissive_color: [0.035, 0.002, 0.001], alpha_mode: "opaque" as const },
+    { id: "filter-lamp-old-off", name: "OLD Lamp Off", base_color: [0.22, 0.018, 0.008, 1], metallic: 0, roughness: 0.30, emissive_color: [0.04, 0.002, 0.001], alpha_mode: "opaque" as const },
+    { id: "filter-lamp-new-aa-on", name: "NEW AA Lamp On", base_color: [0.25, 0.72, 0.88, 1], metallic: 0, roughness: 0.24, emissive_color: [0.08, 0.34, 0.52], alpha_mode: "opaque" as const },
+    { id: "filter-lamp-new-on", name: "NEW Lamp On", base_color: [0.90, 0.12, 0.045, 1], metallic: 0, roughness: 0.24, emissive_color: [0.55, 0.035, 0.008], alpha_mode: "opaque" as const },
+    { id: "filter-lamp-old-on", name: "OLD Lamp On", base_color: [1, 0.20, 0.035, 1], metallic: 0, roughness: 0.24, emissive_color: [0.68, 0.07, 0.008], alpha_mode: "opaque" as const },
 ];
 
 function transform(position: [number, number, number] = [0, 0, 0], rotation: [number, number, number] = [0, 0, 0]): {
@@ -64,12 +73,14 @@ function primitive(
     position: [number, number, number],
     material: string,
     rotation: [number, number, number] = [0, 0, 0],
+    interactionValue?: number,
 ): void {
     nodes.push({
         id, name, kind: "primitive", parent,
         transform: transform(position, rotation),
         pivot: [0, 0, 0], visible: true, locked: false,
         geometry: { type, parameters },
+        ...(interactionValue === undefined ? {} : { interaction_value: interactionValue }),
         material_refs: [{ material_id: material }],
     });
 }
@@ -83,6 +94,7 @@ function text(
     size: [number, number],
     value_binding?: SceneVisualNode["value_binding"],
     fontSize = 0.18,
+    style: Pick<SceneVisualNode, "font_family" | "text_color" | "text_style"> = {},
 ): void {
     nodes.push({
         id, name, kind: "visual", visual_type: "text", parent,
@@ -90,6 +102,7 @@ function text(
         pivot: [0, 0, 0], visible: true, locked: false,
         text: value, font_family: "Arial", font_size: fontSize, size,
         ...(value_binding ? { value_binding } : {}),
+        ...style,
         material_refs: [{ material_id: "pointer" }],
     });
 }
@@ -287,11 +300,83 @@ function interactiveValueDisplay(
         { width: size[0], height: size[1], depth: 0.008, radius: 0.003, segments: 3 },
         [0, 0, 0.002], "frame-black");
     primitive(`${spec.id}_Screen`, `${spec.label} screen`, `${spec.id}_Control`, "rounded",
-        { width: size[0] * 0.78, height: size[1] * 0.72, depth: 0.003, radius: 0.001, segments: 3 },
+        { width: size[0] * 0.86, height: size[1] * 0.82, depth: 0.003, radius: 0.001, segments: 3 },
         [0, 0, 0.008], "display-dark");
-    text(`${spec.id}_Readout`, `${spec.label} readout`, `${spec.id}_Control`, "5",
-        [0, 0, 0.011], [size[0] * 0.72, size[1] * 0.58],
-        { source: "parameter", endpoint_id: spec.id, format: "integer" }, 0.01);
+    text(`${spec.id}_Readout`, `${spec.label} readout`, `${spec.id}_Control`, "05",
+        [0, 0, 0.011], [size[0] * 0.84, size[1] * 0.74],
+        { source: "parameter", endpoint_id: spec.id, format: "integer_2digit" }, 0.013,
+        { text_style: "seven_segment", text_color: "#ff1717" });
+}
+
+function interactiveFilterSelector(
+    spec: ControlSpec,
+    parent: string,
+    position: [number, number, number],
+): void {
+    const minimum = spec.minimum ?? 0;
+    const maximum = spec.maximum ?? 1;
+    const [centerX, centerY] = referencePosition(49, 176);
+    nodes.push({
+        id: `${spec.id}_Control`,
+        name: spec.label,
+        kind: "interactive",
+        parent,
+        transform: transform(position),
+        pivot: [0, 0, 0],
+        visible: true,
+        locked: false,
+        interaction: {
+            behavior: "multi_position",
+            pivot: [0, 0, 0],
+            axis: [0, 0, 1],
+            rest_pose: { rotation: [0, 0, 0] },
+            min_pose: { rotation: [0, 0, 0] },
+            max_pose: { rotation: [0, 0, 0] },
+            input_mapping: { mode: "button", sensitivity: 1 },
+            binding: {
+                endpoint_id: spec.id,
+                endpoint_type: "parameter",
+                label: spec.label,
+                mapping: {
+                    minimum,
+                    maximum,
+                    step: spec.step ?? (maximum - minimum) / ((spec.positions ?? 2) - 1),
+                    default: spec.default ?? minimum,
+                    clamp: "clamp",
+                },
+            },
+        },
+    });
+
+    for (const [index, [label, y, inactiveMaterial]] of ([
+        ["NEW AA", 168, "filter-lamp-new-aa-off"],
+        ["NEW", 181, "filter-lamp-new-off"],
+        ["OLD", 194, "filter-lamp-old-off"],
+    ] as const).entries()) {
+        const [lampX, lampY] = referencePosition(25, y);
+        const [labelX, labelY] = referencePosition(54, y);
+        primitive(
+            `FilterVersion_Lamp_${index}`,
+            `${label} filter-version lamp`,
+            `${spec.id}_Control`,
+            "cylinder",
+            { diameter: 0.009, height: 0.004, tessellation: 24 },
+            [lampX - centerX, lampY - centerY, 0.006],
+            inactiveMaterial,
+            [Math.PI / 2, 0, 0],
+            1 - index / 2,
+        );
+        text(
+            `FilterVersion_Label_${label.replace(" ", "_")}`,
+            `${label} filter-version label`,
+            `${spec.id}_Control`,
+            label,
+            [labelX - centerX, labelY - centerY, 0.005],
+            referenceSize(38, 8),
+            undefined,
+            0.011,
+        );
+    }
 }
 
 function programDigitControl(
@@ -299,21 +384,23 @@ function programDigitControl(
     digit: "hundreds" | "tens" | "ones",
     x: number,
 ): void {
-    const [positionX, positionY] = referencePosition(x, 173);
+    const digitX = x + (x < 261 ? -5 : x > 261 ? 5 : 0);
+    const [positionX, positionY] = referencePosition(digitX, 173);
     interactiveEvent(id, `Program ${digit} digit`, `pro54:program-digit-${digit}`, "Displays",
         [positionX, positionY, 0.306], "rotary");
     primitive(`${id}_Frame`, `Program ${digit} display frame`, id, "rounded",
-        { width: 0.023, height: 0.031, depth: 0.008, radius: 0.003, segments: 3 },
+        { width: 0.028, height: 0.036, depth: 0.008, radius: 0.003, segments: 3 },
         [0, 0, 0.002], "frame-black");
     primitive(`${id}_Screen`, `Program ${digit} screen`, id, "rounded",
-        { width: 0.016, height: 0.024, depth: 0.003, radius: 0.001, segments: 3 },
+        { width: 0.022, height: 0.029, depth: 0.003, radius: 0.001, segments: 3 },
         [0, 0, 0.008], "display-dark");
     const format = digit === "hundreds"
         ? "program_digit_hundreds"
         : digit === "tens" ? "program_digit_tens" : "program_digit_ones";
     text(`${id}_Readout`, `Program ${digit} readout`, id, "1",
-        [0, 0, 0.011], [0.014, 0.019],
-        { source: "state", endpoint_id: "currentProgram", format }, 0.014);
+        [0, 0, 0.011], [0.020, 0.025],
+        { source: "state", endpoint_id: "currentProgram", format }, 0.018,
+        { text_style: "seven_segment", text_color: "#ff1717" });
 }
 
 function programButton(id: string, label: string, endpointId: string, x: number, behavior: SceneInteractionBehavior): void {
@@ -727,6 +814,17 @@ for (const [id, label, x] of [
         [labelX + performanceWheelOffsetX, labelY, 0.341], [0.048, 0.020], undefined, 0.016);
 }
 
+const [midiLampX, midiLampY] = referencePosition(727.5, 172.5);
+primitive("MidiBlink_Housing", "MIDI activity lamp housing", "Controls", "cylinder",
+    { diameter: 0.017, height: 0.004, tessellation: 24 },
+    [midiLampX, midiLampY, 0.306], "midi-lamp-housing", [Math.PI / 2, 0, 0]);
+primitive("MidiBlink_Lens", "MIDI activity lamp", "Controls", "cylinder",
+    { diameter: 0.008, height: 0.004, tessellation: 24 },
+    [midiLampX, midiLampY, 0.310], "midi-lamp-off", [Math.PI / 2, 0, 0]);
+const [midiLabelX, midiLabelY] = referencePosition(727.5, 185);
+text("MidiBlink_Label", "MIDI activity label", "Controls", "MIDI",
+    [midiLabelX, midiLabelY, 0.301], referenceSize(23, 6), undefined, 0.009);
+
 const allPanelControlSpecs = controlGroups.flatMap(layout => layout.specs);
 const panelControlRadii = new Map<string, number>();
 if (Object.keys(controlPanelLabels).length !== allPanelControlSpecs.length
@@ -734,13 +832,17 @@ if (Object.keys(controlPanelLabels).length !== allPanelControlSpecs.length
     throw new Error("Every Pro54 parameter control must have a concise panel label");
 }
 
+function controlCenter(id: string): [number, number] {
+    const [x, y] = referenceControlCenters[id];
+    return [x, y + (y === 35.5 ? -4 : y === 127 || y === 127.5 ? 4 : 0)];
+}
+
 for (const spec of allPanelControlSpecs) {
-    if (spec.id === "PitchBend" || spec.id === "ModWheel") continue;
-    const [centerX, centerY] = referenceControlCenters[spec.id];
+    if (spec.id === "PitchBend" || spec.id === "ModWheel" || spec.id === "FilterVersion") continue;
+    const [centerX, centerY] = controlCenter(spec.id);
     const sameRow = allPanelControlSpecs
-        .filter(candidate => candidate.id !== spec.id
-            && referenceControlCenters[candidate.id][1] === centerY)
-        .map(candidate => Math.abs(referenceControlCenters[candidate.id][0] - centerX));
+        .filter(candidate => candidate.id !== spec.id && controlCenter(candidate.id)[1] === centerY)
+        .map(candidate => Math.abs(controlCenter(candidate.id)[0] - centerX));
     const nearestGap = sameRow.length ? Math.min(...sameRow) : Number.POSITIVE_INFINITY;
     const radius = Number.isFinite(nearestGap)
             ? Math.min(0.020, referenceSize(Math.max(8, (nearestGap - 4) / 2), 0)[0])
@@ -760,7 +862,7 @@ for (const spec of allPanelControlSpecs) {
     ));
     const labelY = centerY + 16;
     const [labelX, labelWorldY] = referencePosition(centerX, labelY);
-    const [labelWidth, labelHeight] = referenceSize(availableWidth, 9);
+    const [labelWidth, labelHeight] = referenceSize(availableWidth, 11);
     text(
         `ControlLabel_${spec.id}`,
         `${spec.label} label`,
@@ -769,13 +871,13 @@ for (const spec of allPanelControlSpecs) {
         [labelX, labelWorldY, 0.301],
         [labelWidth, labelHeight],
         undefined,
-        0.014,
+        0.016,
     );
 }
 
 for (const layout of controlGroups) {
     for (const spec of layout.specs) {
-        const center = referenceControlCenters[spec.id];
+        const center = controlCenter(spec.id);
         if (!center) throw new Error(`Missing Pro54 reference position for "${spec.id}"`);
         const [x, y] = referencePosition(...center);
         const position: [number, number, number] = [
@@ -784,7 +886,9 @@ for (const layout of controlGroups) {
             spec.id === "PitchBend" || spec.id === "ModWheel" ? 0.358 : 0.306,
         ];
         if (spec.id === "ActiveVoices") {
-            interactiveValueDisplay(spec, `Section_${layout.section}`, position, [0.043, 0.030]);
+            interactiveValueDisplay(spec, `Section_${layout.section}`, position, [0.052, 0.037]);
+        } else if (spec.id === "FilterVersion") {
+            interactiveFilterSelector(spec, `Section_${layout.section}`, position);
         } else if (spec.id === "PitchBend" || spec.id === "ModWheel") {
             interactiveSlider(spec, `Section_${layout.section}`, position);
         } else {
@@ -846,14 +950,15 @@ for (let program = 1; program <= 8; program++) {
 }
 const [patchNameX, patchNameY] = referencePosition(517, 172.5);
 primitive("ProgramNameFrame", "Program name screen frame", "Displays", "rounded",
-    { width: 0.278, height: 0.042, depth: 0.008, radius: 0.003, segments: 3 },
+    { width: 0.300, height: 0.050, depth: 0.008, radius: 0.003, segments: 3 },
     [patchNameX, patchNameY, 0.305], "frame-black");
 primitive("ProgramNameScreen", "Program name screen", "Displays", "rounded",
-    { width: 0.258, height: 0.027, depth: 0.003, radius: 0.001, segments: 3 },
+    { width: 0.280, height: 0.034, depth: 0.003, radius: 0.001, segments: 3 },
     [patchNameX, patchNameY, 0.311], "display-dark");
 text("ProgramName", "Program name", "Displays", "PATCH",
-    [patchNameX, patchNameY, 0.315], [0.245, 0.020],
-    { source: "state", endpoint_id: "patchName", format: "text" }, 0.018);
+    [patchNameX, patchNameY, 0.315], [0.268, 0.028],
+    { source: "state", endpoint_id: "patchName", format: "text" }, 0.018,
+    { font_family: "monospace", text_color: "#ff1717" });
 
 const allParameterSpecs = [
     ...polyMod,

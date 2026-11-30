@@ -144,6 +144,11 @@ onto the synth body. This keeps the Poly Mod, Oscillator A, Mixer, Filter, and
 Delay controls in the same left-to-right order as the reference, with LFO,
 Oscillator B, Wheel Mod, Performance, and envelope controls in their matching
 rows. Pitch Bend and Mod Wheel sit beside the keyboard.
+The first and last control rows are spaced farther apart vertically, using the
+unused lower panel area for larger labels. The Filter Version selector is shown
+as three individually labeled lamps (NEW AA, NEW, and OLD); selecting a lamp sets
+the corresponding WAM parameter value and the active lamp follows changes from
+the WAM.
 The chassis is slightly wider and taller than the control-panel backing, leaving
 the panel contained by the body. The keyboard bed, keys, and front lip move
 together toward one side, while the wheel housing, controls, labels, and outline
@@ -158,7 +163,9 @@ example, `DelayHiCut` is labeled `LO CUT` and the A-440 switch is not labeled
 “Test Tone.”
 Active Voices is a draggable numeric screen, and the program area has three
 draggable digit readouts, Record/File/Bank controls, eight program buttons, and
-a program-name screen. Program number and name displays subscribe to the
+a program-name screen. The enlarged numeric readouts use red seven-segment styling, the
+patch name uses red monospaced text, and the MIDI activity lamp flashes briefly
+when the WAM receives MIDI input. Program number and name displays subscribe to the
 Pro54 WAM's stored state so changes in either view are reflected in 3D.
 Record/File/Bank controls are bridged to the native program-bank GUI so the 3D
 buttons invoke the same actions, and native GUI clicks update their 3D state.

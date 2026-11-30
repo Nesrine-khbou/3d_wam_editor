@@ -52,6 +52,8 @@ export class WamGui3DPane implements IContentRenderer{
     private readonly sceneComponents = new Map<string, SceneComponentRuntime>()
     private componentAdapter: SceneComponentAdapter | null = null
     private componentParameters: ReadonlyMap<string, SceneParameterMetadata> | null = null
+    private midiActivityUnsubscriber: (() => void) | null = null
+    private midiActivityTimeout: ReturnType<typeof setTimeout> | null = null
     private materialAssets: SceneMaterialAssets = new Map()
     private readonly wiredGizmos = new WeakSet<object>()
     private sceneDocument: WamGuiSceneDocument | null = null
@@ -181,6 +183,9 @@ export class WamGui3DPane implements IContentRenderer{
                 mesh.metadata = {
                     ...(mesh.metadata ?? {}),
                     sceneInteractiveNodeId: this.findInteractiveAncestor(node.id),
+                    ...(node.interaction_value === undefined
+                        ? {}
+                        : { sceneInteractionValue: node.interaction_value }),
                     ...(keyboardNote === null ? {} : { sceneKeyboardNote: keyboardNote }),
                 }
                 this.applyMaterial(mesh, node.material_refs, document?.materials ?? [])
@@ -315,6 +320,10 @@ export class WamGui3DPane implements IContentRenderer{
         document.removeEventListener("keypress", this.key_handler)
         this.sceneInteractionObserver?.()
         this.sceneInteractionObserver = null
+        this.midiActivityUnsubscriber?.()
+        this.midiActivityUnsubscriber = null
+        if (this.midiActivityTimeout !== null) clearTimeout(this.midiActivityTimeout)
+        this.midiActivityTimeout = null
         for (const component of this.sceneComponents.values()) component.dispose()
         this.sceneComponents.clear()
         for (const unsubscribe of this.valueUnsubscribers) unsubscribe()
@@ -476,7 +485,10 @@ export class WamGui3DPane implements IContentRenderer{
                 this.interactionStartValue = component?.normalizedValue ?? 0
                 this.camera.detachControl()
 
-                if (component && (node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary")) {
+                const selectedValue = mesh?.metadata?.sceneInteractionValue
+                if (component && typeof selectedValue === "number") {
+                    this.setComponentValue(nodeId, component, selectedValue)
+                } else if (component && (node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary")) {
                     this.setComponentValue(nodeId, component, node.interaction.behavior === "momentary"
                         ? 1
                         : component.normalizedValue > 0.5 ? 0 : 1)
@@ -515,7 +527,9 @@ export class WamGui3DPane implements IContentRenderer{
                 const runtimeNode = this.sceneNodes.get(this.activeInteractionNode)
                 const node = this.sceneDocument?.nodes.find(candidate => candidate.id === this.activeInteractionNode)
                 if (!runtimeNode || !node || node.kind !== "interactive") return
-                if (node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary") return
+                if (node.interaction.input_mapping?.mode === "button"
+                    || node.interaction.behavior === "toggle"
+                    || node.interaction.behavior === "momentary") return
                 const component = this.sceneComponents.get(node.id)
                 if (component) {
                     const sensitivity = node.interaction.input_mapping?.sensitivity ?? 1
@@ -577,12 +591,23 @@ export class WamGui3DPane implements IContentRenderer{
     }
 
     private refreshSceneComponents(): void {
+        this.midiActivityUnsubscriber?.()
+        this.midiActivityUnsubscriber = null
+        if (this.midiActivityTimeout !== null) clearTimeout(this.midiActivityTimeout)
+        this.midiActivityTimeout = null
+        this.setMidiActivityLamp(false)
         for (const component of this.sceneComponents.values()) component.dispose()
         this.sceneComponents.clear()
         for (const unsubscribe of this.valueUnsubscribers) unsubscribe()
         this.valueUnsubscribers.length = 0
         const displayRefresh = ++this.valueDisplayRefresh
         if (!this.componentAdapter || !this.sceneDocument) return
+        if (this.componentAdapter.subscribeMidiActivity
+            && this.sceneDocument.nodes.some(node => node.id === "MidiBlink_Lens")) {
+            this.midiActivityUnsubscriber = this.componentAdapter.subscribeMidiActivity(
+                () => this.flashMidiActivityLamp(),
+            )
+        }
         for (const node of this.sceneDocument.nodes) {
             if (node.kind !== "interactive" || !node.interaction.binding) continue
             try {
@@ -605,6 +630,26 @@ export class WamGui3DPane implements IContentRenderer{
             }
         }
         void this.refreshValueDisplays(displayRefresh)
+    }
+
+    private flashMidiActivityLamp(): void {
+        this.setMidiActivityLamp(true)
+        if (this.midiActivityTimeout !== null) clearTimeout(this.midiActivityTimeout)
+        this.midiActivityTimeout = setTimeout(() => {
+            this.setMidiActivityLamp(false)
+            this.midiActivityTimeout = null
+        }, 200)
+    }
+
+    private setMidiActivityLamp(isOn: boolean): void {
+        const document = this.sceneDocument
+        const mesh = this.primitiveMeshes.get("MidiBlink_Lens")
+        if (!document || !mesh) return
+        this.applyMaterial(
+            mesh,
+            [{ material_id: isOn ? "midi-lamp-on" : "midi-lamp-off" }],
+            document.materials ?? [],
+        )
     }
 
     private async refreshValueDisplays(refresh: number): Promise<void> {
@@ -664,6 +709,10 @@ export class WamGui3DPane implements IContentRenderer{
     }
 
     private applySwitchAppearance(node: SceneInteractiveNode, value: number): void {
+        if (node.id === "FilterVersion_Control") {
+            this.applyFilterVersionAppearance(value)
+            return
+        }
         if (node.interaction.behavior !== "toggle" && node.interaction.behavior !== "momentary") return
         const document = this.sceneDocument
         if (!document) return
@@ -688,6 +737,37 @@ export class WamGui3DPane implements IContentRenderer{
             const mesh = this.primitiveMeshes.get(visualNode.id)
             if (mesh && mesh.material?.name !== materialId) {
                 this.applyMaterial(mesh, [{ material_id: materialId }], document.materials)
+            }
+        }
+    }
+
+    private applyFilterVersionAppearance(value: number): void {
+        const document = this.sceneDocument
+        if (!document) return
+        const lampIds = [
+            "FilterVersion_Lamp_0",
+            "FilterVersion_Lamp_1",
+            "FilterVersion_Lamp_2",
+        ]
+        const materialIds = [
+            "filter-lamp-new-aa-on",
+            "filter-lamp-new-on",
+            "filter-lamp-old-on",
+        ]
+        const inactiveMaterialIds = [
+            "filter-lamp-new-aa-off",
+            "filter-lamp-new-off",
+            "filter-lamp-old-off",
+        ]
+        for (let index = 0; index < lampIds.length; index++) {
+            const node = document.nodes.find(candidate => candidate.id === lampIds[index])
+            const isSelected = node?.kind === "primitive"
+                && node.interaction_value !== undefined
+                && Math.abs(node.interaction_value - value) < 1e-6
+            const mesh = this.primitiveMeshes.get(lampIds[index])
+            const materialId = isSelected ? materialIds[index] : inactiveMaterialIds[index]
+            if (mesh && mesh.material?.name !== materialId) {
+                this.applyMaterial(mesh, [{ material_id: materialId }], document.materials ?? [])
             }
         }
     }

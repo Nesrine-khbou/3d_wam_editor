@@ -103,12 +103,13 @@ test("Pro54 3D controls mirror the native GUI positions for the front-facing mod
         }
     };
 
-    assertPosition("PolyModFilterEnv", 35.5, 35.5);
-    assertPosition("OscAFreq", 180.5, 35.5);
-    assertPosition("FilterCutoff", 444.5, 35.5);
-    assertPosition("DelayTime", 619.5, 35.5);
+    assertPosition("PolyModFilterEnv", 35.5, 31.5);
+    assertPosition("OscAFreq", 180.5, 31.5);
+    assertPosition("FilterCutoff", 444.5, 31.5);
+    assertPosition("DelayTime", 619.5, 31.5);
     assertPosition("FilterAttack", 444.5, 81.5);
-    assertPosition("AmplifierAttack", 444.5, 127.5);
+    assertPosition("AmplifierAttack", 444.5, 131.5);
+    assertPosition("ActiveVoices", 263, 131);
     assertPosition("MasterTune", 619.5, 173.5);
     assertPosition("PitchBend", 32, 293.5, 0.358, 0.015);
     assertPosition("ModWheel", 60, 293.5, 0.358, 0.015);
@@ -134,8 +135,11 @@ test("Pro54 program screens and controls bind to stored program state", () => {
     assert.deepEqual(nodes.get("ActiveVoices_Readout").value_binding, {
         source: "parameter",
         endpoint_id: "ActiveVoices",
-        format: "integer",
+        format: "integer_2digit",
     });
+    assert.equal(nodes.get("ActiveVoices_Readout").text_style, "seven_segment");
+    assert.equal(nodes.get("ActiveVoices_Readout").text_color, "#ff1717");
+    assert.ok(nodes.get("ActiveVoices_Screen").geometry.parameters.width > 0.043 * 0.78);
 
     for (const [id, digit] of [
         ["ProgramDigitHundreds", "hundreds"],
@@ -150,6 +154,23 @@ test("Pro54 program screens and controls bind to stored program state", () => {
             endpoint_id: "currentProgram",
             format: `program_digit_${digit}`,
         });
+        assert.equal(nodes.get(`${id}_Readout`).text_style, "seven_segment");
+        assert.equal(nodes.get(`${id}_Readout`).text_color, "#ff1717");
+        assert.ok(nodes.get(`${id}_Screen`).geometry.parameters.width >= 0.022);
+        assert.ok(nodes.get(`${id}_Readout`).font_size >= 0.018);
+    }
+    const filterVersion = controls.get("FilterVersion_Control");
+    assert.equal(filterVersion.interaction.behavior, "multi_position");
+    assert.equal(filterVersion.interaction.input_mapping.mode, "button");
+    for (const [index, label] of ["NEW AA", "NEW", "OLD"].entries()) {
+        const lamp = nodes.get(`FilterVersion_Lamp_${index}`);
+        assert.equal(lamp.interaction_value, 1 - index / 2);
+        const labelId = label.replace(" ", "_");
+        assert.equal(nodes.get(`FilterVersion_Label_${labelId}`).text, label);
+        assert.equal(
+            lamp.material_refs[0].material_id,
+            ["filter-lamp-new-aa-off", "filter-lamp-new-off", "filter-lamp-old-off"][index],
+        );
     }
 
     assert.equal(controls.get("ProgrammerRecord").interaction.behavior, "toggle");
@@ -169,12 +190,37 @@ test("Pro54 program screens and controls bind to stored program state", () => {
         endpoint_id: "patchName",
         format: "text",
     });
+    assert.equal(nodes.get("ProgramName").font_family, "monospace");
+    assert.equal(nodes.get("ProgramName").text_color, "#ff1717");
+    assert.ok(nodes.get("ProgramNameScreen").geometry.parameters.width >= 0.280);
+    assert.ok(nodes.get("ProgramName").font_size >= 0.018);
+});
+
+test("Pro54 MIDI activity lamp matches its native placement and has active/off states", () => {
+    const nodes = new Map(descriptor.scene.nodes.map(node => [node.id, node]));
+    const volume = nodes.get("Volume_Control");
+    const lampHousing = nodes.get("MidiBlink_Housing");
+    const lampLens = nodes.get("MidiBlink_Lens");
+    const label = nodes.get("MidiBlink_Label");
+    const nativePosition = (x, y) => [
+        (0.5 - x / 762) * 1.6,
+        0.74 - y / 358 * 0.74,
+    ];
+    const [lampX, lampY] = nativePosition(727.5, 172.5);
+    assert.ok(lampHousing && lampLens && label);
+    assert.ok(lampHousing.transform.position[0] < volume.transform.position[0]);
+    assert.ok(Math.abs(lampLens.transform.position[0] - lampX) < 1e-9);
+    assert.ok(Math.abs(lampLens.transform.position[1] - lampY) < 1e-9);
+    assert.equal(lampLens.material_refs[0].material_id, "midi-lamp-off");
+    assert.equal(label.text, "MIDI");
+    assert.ok(descriptor.scene.materials.some(material => material.id === "midi-lamp-on"
+        && material.emissive_color[0] > 0.9));
 });
 
 test("Pro54 panel labels, section outlines, and wheel housing are present", () => {
     const nodes = new Map(descriptor.scene.nodes.map(node => [node.id, node]));
     const labels = descriptor.scene.nodes.filter(node => node.id.startsWith("ControlLabel_"));
-    assert.equal(labels.length, 73);
+    assert.equal(labels.length, 72);
     for (const id of [
         "FilterCutoff",
         "OscASaw",
@@ -230,12 +276,17 @@ test("Pro54 control labels sit below the controls and the Program heading stays 
 
     for (const control of controls) {
         const endpoint = control.interaction.binding.endpoint_id;
+        if (endpoint === "FilterVersion") continue;
         const label = nodes.get(`ControlLabel_${endpoint}`);
         assert.ok(label, `Missing readable label for ${endpoint}`);
         const labelY = referenceY(label.transform.position[1]);
         const controlY = referenceY(control.transform.position[1]);
         assert.ok(labelY - controlY >= 15, `${endpoint} label overlaps its control`);
     }
+    assert.deepEqual(
+        ["NEW_AA", "NEW", "OLD"].map(label => nodes.get(`FilterVersion_Label_${label}`).text),
+        ["NEW AA", "NEW", "OLD"],
+    );
 
     const programHeadingY = referenceY(nodes.get("Label_Program").transform.position[1]);
     const programButtonY = referenceY(nodes.get("ProgrammerRecord").transform.position[1]);

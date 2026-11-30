@@ -26,6 +26,7 @@ export interface SceneComponentAdapter {
     writeStateValue?(id: string, value: unknown): Promise<void> | void;
     emitEvent?(id: string, value?: number): Promise<void> | void;
     emitMidi?(bytes: readonly number[]): Promise<void> | void;
+    subscribeMidiActivity?(listener: () => void): () => void;
 }
 
 export interface SceneComponentContract {

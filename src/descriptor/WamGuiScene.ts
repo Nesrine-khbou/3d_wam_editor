@@ -112,6 +112,7 @@ export type ScenePrimitiveType = "box" | "cylinder" | "sphere" | "plane" | "roun
 export interface ScenePrimitiveNode extends SceneNodeBase {
     kind: "primitive";
     geometry: ScenePrimitiveGeometry;
+    interaction_value?: number;
 }
 
 export interface SceneGroupNode extends SceneNodeBase {
@@ -165,10 +166,12 @@ export interface SceneVisualNode extends SceneNodeBase {
     value_binding?: {
         source: "parameter" | "state";
         endpoint_id: string;
-        format: "integer" | "program_digit_hundreds" | "program_digit_tens" | "program_digit_ones" | "text";
+        format: "integer" | "integer_2digit" | "program_digit_hundreds" | "program_digit_tens" | "program_digit_ones" | "text";
     };
     font_family?: string;
     font_size?: number;
+    text_color?: string;
+    text_style?: "seven_segment";
     decal_asset?: SceneAssetReference;
     size?: [number, number];
     asset?: SceneAssetReference;
@@ -534,6 +537,12 @@ function readNode(
                 asset: readAssetReference(source.asset, `scene.nodes[${index}].asset`, assetIds),
             } as SceneImportedMeshNode;
         case "primitive": {
+            const interactionValue = source.interaction_value === undefined
+                ? undefined
+                : requireFinite(source.interaction_value, `scene.nodes[${index}].interaction_value`);
+            if (interactionValue !== undefined && (interactionValue < 0 || interactionValue > 1)) {
+                throw new RangeError(`scene.nodes[${index}].interaction_value must be within [0, 1]`);
+            }
             const geometry = requireRecord(source.geometry, `scene.nodes[${index}].geometry`);
             if (typeof geometry.type !== "string" || !PRIMITIVE_TYPES.has(geometry.type as ScenePrimitiveType)) {
                 throw new TypeError(`scene.nodes[${index}].geometry.type is unsupported`);
@@ -568,6 +577,7 @@ function readNode(
             return {
                 ...base,
                 kind: "primitive",
+                ...(interactionValue === undefined ? {} : { interaction_value: interactionValue }),
                 geometry: { ...structuredClone(geometry), type: geometry.type as ScenePrimitiveType, parameters: primitiveParameters },
             } as ScenePrimitiveNode;
         }
@@ -609,6 +619,14 @@ function readNode(
             const fontFamily = source.font_family === undefined ? undefined : requireString(source.font_family, `scene.nodes[${index}].font_family`);
             const fontSize = source.font_size === undefined ? undefined : requireFinite(source.font_size, `scene.nodes[${index}].font_size`);
             if (fontSize !== undefined && fontSize <= 0) throw new RangeError(`scene.nodes[${index}].font_size must be greater than 0`);
+            const textColor = source.text_color === undefined ? undefined : requireString(source.text_color, `scene.nodes[${index}].text_color`);
+            if (textColor !== undefined && !/^#[0-9a-f]{6}$/i.test(textColor)) {
+                throw new TypeError(`scene.nodes[${index}].text_color must be a six-digit hex color`);
+            }
+            const textStyle = source.text_style === undefined ? undefined : source.text_style;
+            if (textStyle !== undefined && textStyle !== "seven_segment") {
+                throw new TypeError(`scene.nodes[${index}].text_style is unsupported`);
+            }
             const size = source.size === undefined ? undefined : readTuple(source.size, `scene.nodes[${index}].size`, 2, [1, 1]) as [number, number];
             if (size?.some(value => value <= 0)) throw new RangeError(`scene.nodes[${index}].size values must be greater than 0`);
             let valueBinding: SceneVisualNode["value_binding"];
@@ -619,7 +637,7 @@ function readNode(
                 }
                 const endpointId = requireId(binding.endpoint_id, `scene.nodes[${index}].value_binding.endpoint_id`);
                 const format = binding.format;
-                if (!["integer", "program_digit_hundreds", "program_digit_tens", "program_digit_ones", "text"].includes(String(format))) {
+                if (!["integer", "integer_2digit", "program_digit_hundreds", "program_digit_tens", "program_digit_ones", "text"].includes(String(format))) {
                     throw new TypeError(`scene.nodes[${index}].value_binding.format is unsupported`);
                 }
                 valueBinding = {
@@ -639,6 +657,8 @@ function readNode(
                 ...(valueBinding === undefined ? {} : { value_binding: valueBinding }),
                 ...(fontFamily === undefined ? {} : { font_family: fontFamily }),
                 ...(fontSize === undefined ? {} : { font_size: fontSize }),
+                ...(textColor === undefined ? {} : { text_color: textColor }),
+                ...(textStyle === undefined ? {} : { text_style: textStyle }),
                 ...(size === undefined ? {} : { size }),
                 ...(decalAsset === undefined ? {} : { decal_asset: decalAsset }),
                 ...(source.asset === undefined ? {} : { asset: readAssetReference(source.asset, `scene.nodes[${index}].asset`, assetIds) }),

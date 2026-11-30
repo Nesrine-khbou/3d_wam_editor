@@ -11,6 +11,7 @@ export function formatSceneValueDisplay(binding: SceneValueBinding, value: unkno
         throw new TypeError(`Display "${nodeId}" expected a numeric WAM value`);
     }
     if (binding.format === "integer") return String(Math.round(value));
+    if (binding.format === "integer_2digit") return String(Math.round(value)).padStart(2, "0");
     const digits = String(Math.trunc(value)).padStart(3, "0");
     const digitIndex = binding.format === "program_digit_hundreds"
         ? 0

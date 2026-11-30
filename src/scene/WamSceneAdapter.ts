@@ -18,6 +18,11 @@ interface StoredStateConnection {
     sendStoredStateValue(key: string, value: unknown): void;
 }
 
+interface MidiEndpointConnection {
+    addEndpointListener(endpointId: string, listener: (event: { message: number }) => void): void;
+    removeEndpointListener(endpointId: string, listener: (event: { message: number }) => void): void;
+}
+
 interface Pro54GuiButton {
     buttonPress(event: { preventDefault(): void }): void;
 }
@@ -74,9 +79,17 @@ function isStoredStateConnection(value: unknown): value is StoredStateConnection
         && typeof connection.sendStoredStateValue === "function";
 }
 
+function isMidiEndpointConnection(value: unknown): value is MidiEndpointConnection {
+    if (typeof value !== "object" || value === null) return false;
+    const connection = value as Partial<MidiEndpointConnection>;
+    return typeof connection.addEndpointListener === "function"
+        && typeof connection.removeEndpointListener === "function";
+}
+
 export function createWamSceneAdapter(node: WamNode): WamSceneAdapter {
     const patchConnection = (node as WamNode & { patchConnection?: unknown }).patchConnection;
     const storedState = isStoredStateConnection(patchConnection) ? patchConnection : undefined;
+    const midiConnection = isMidiEndpointConnection(patchConnection) ? patchConnection : undefined;
     let parameterInfo: ReturnType<WamNode["getParameterInfo"]> | null = null;
     const getParameterInfo = () => parameterInfo ??= node.getParameterInfo();
     const listeners = new Map<string, Set<(value: number) => void>>();
@@ -432,6 +445,15 @@ export function createWamSceneAdapter(node: WamNode): WamSceneAdapter {
         },
         subscribeEventValue,
         readEventValue: getEventValue,
+        ...(midiConnection ? {
+            subscribeMidiActivity(listener: () => void) {
+                const endpointListener = (event: { message: number }): void => {
+                    if (Number.isFinite(event.message)) listener();
+                };
+                midiConnection.addEndpointListener("midiIn", endpointListener);
+                return () => midiConnection.removeEndpointListener("midiIn", endpointListener);
+            },
+        } : {}),
         ...(storedState ? {
             subscribeStateValue(id: string, listener: (value: unknown) => void) {
                 const stateListener = (event: StoredStateEvent): void => {

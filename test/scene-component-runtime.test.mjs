@@ -58,6 +58,33 @@ test("scene interaction contracts normalize poses and input mappings", () => {
     assert.deepEqual(scene.nodes[0].interaction.max_pose.rotation, [0, 0, 1]);
 });
 
+test("scene primitive selection values are retained and range checked", () => {
+    const primitive = {
+        id: "filter-lamp",
+        name: "Filter lamp",
+        kind: "primitive",
+        parent: null,
+        geometry: { type: "cylinder", parameters: { diameter: 0.01, height: 0.004 } },
+        interaction_value: 0.5,
+    };
+    const scene = normalizeWamGuiScene({
+        schema_version: 1,
+        coordinate_system: WAM_GUI_SCENE_COORDINATE_SYSTEM,
+        transform_convention: WAM_GUI_SCENE_TRANSFORM_CONVENTION,
+        nodes: [primitive],
+    });
+    assert.equal(scene.nodes[0].interaction_value, 0.5);
+
+    for (const value of [-0.1, 1.1, "0.5"]) {
+        assert.throws(() => normalizeWamGuiScene({
+            schema_version: 1,
+            coordinate_system: WAM_GUI_SCENE_COORDINATE_SYSTEM,
+            transform_convention: WAM_GUI_SCENE_TRANSFORM_CONVENTION,
+            nodes: [{ ...primitive, interaction_value: value }],
+        }), /interaction_value/);
+    }
+});
+
 test("metadata validation rejects unavailable or incompatible parameter targets", () => {
     const metadata = new Map([["gain", { id: "gain", minValue: 0, maxValue: 1, discreteStep: 0.1, exponent: 1 }]]);
     assert.deepEqual(validateSceneComponentBinding(binding(), metadata), binding());

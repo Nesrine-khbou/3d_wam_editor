@@ -92,6 +92,32 @@ test("WAM scene adapter sends MIDI note-on and note-off event payloads", () => {
     ]);
 });
 
+test("WAM scene adapter reports incoming MIDI endpoint activity and unsubscribes", () => {
+    const listeners = new Set();
+    const patchConnection = {
+        addEndpointListener(endpointId, listener) {
+            assert.equal(endpointId, "midiIn");
+            listeners.add(listener);
+        },
+        removeEndpointListener(endpointId, listener) {
+            assert.equal(endpointId, "midiIn");
+            listeners.delete(listener);
+        },
+    };
+    const node = new EventTarget();
+    node.patchConnection = patchConnection;
+    const adapter = createWamSceneAdapter(node);
+    const activity = [];
+    const unsubscribe = adapter.subscribeMidiActivity(() => activity.push("midi"));
+
+    for (const listener of listeners) listener({ message: 0x903c64 });
+    unsubscribe();
+    for (const listener of listeners) listener({ message: 0x803c00 });
+
+    assert.deepEqual(activity, ["midi"]);
+    assert.equal(listeners.size, 0);
+});
+
 test("WAM scene adapter keeps Pro54 program controls synchronized through stored state", async () => {
     const storedValues = { currentProgram: 118, patchName: "Hammer Lead" };
     const stateListeners = new Set();
