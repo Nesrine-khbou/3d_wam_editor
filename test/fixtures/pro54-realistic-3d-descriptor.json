@@ -1963,8 +1963,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.625721784776903,
-            0.6738547486033519,
+            0.6299212598425197,
+            0.6639329608938548,
             0.294
           ],
           "rotation": [
@@ -1988,8 +1988,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.3065616797900263,
-            "height": 0.09921787709497207,
+            "width": 0.2981627296587927,
+            "height": 0.11906145251396648,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -2008,7 +2008,7 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.625721784776903,
+            0.6299212598425197,
             0.723463687150838,
             0.301
           ],
@@ -2033,7 +2033,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.3065616797900263,
+            "width": 0.2981627296587927,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -2051,8 +2051,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.625721784776903,
-            0.6242458100558659,
+            0.6299212598425197,
+            0.6044022346368715,
             0.301
           ],
           "rotation": [
@@ -2076,7 +2076,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.3065616797900263,
+            "width": 0.2981627296587927,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -2095,7 +2095,7 @@
         "transform": {
           "position": [
             0.779002624671916,
-            0.6738547486033519,
+            0.6639329608938548,
             0.301
           ],
           "rotation": [
@@ -2120,7 +2120,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09921787709497207,
+            "height": 0.11906145251396648,
             "depth": 0.003
           }
         },
@@ -2137,8 +2137,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.4724409448818898,
-            0.6738547486033519,
+            0.4808398950131234,
+            0.6639329608938548,
             0.301
           ],
           "rotation": [
@@ -2163,7 +2163,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09921787709497207,
+            "height": 0.11906145251396648,
             "depth": 0.003
           }
         },
@@ -2181,8 +2181,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.625721784776903,
-            0.715195530726257,
+            0.6299212598425197,
+            0.706927374301676,
             0.301
           ],
           "rotation": [
@@ -2207,8 +2207,8 @@
         "font_family": "Arial",
         "font_size": 0.18,
         "size": [
-          0.2391181102362205,
-          0.018
+          0.23256692913385832,
+          0.02
         ],
         "material_refs": [
           {
@@ -2224,7 +2224,7 @@
         "transform": {
           "position": [
             0.31916010498687664,
-            0.6738547486033519,
+            0.6639329608938548,
             0.294
           ],
           "rotation": [
@@ -2248,8 +2248,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.3065616797900263,
-            "height": 0.09921787709497207,
+            "width": 0.2897637795275591,
+            "height": 0.11906145251396648,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -2293,7 +2293,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.3065616797900263,
+            "width": 0.2897637795275591,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -2312,7 +2312,7 @@
         "transform": {
           "position": [
             0.31916010498687664,
-            0.6242458100558659,
+            0.6044022346368715,
             0.301
           ],
           "rotation": [
@@ -2336,7 +2336,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.3065616797900263,
+            "width": 0.2897637795275591,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -2348,14 +2348,14 @@
         ]
       },
       {
-        "id": "GroupLine_OscillatorA_Right",
+        "id": "GroupLine_OscillatorA_Left",
         "name": "OSCILLATOR A grouping line",
         "kind": "primitive",
         "parent": "Controls",
         "transform": {
           "position": [
-            0.16587926509186357,
-            0.6738547486033519,
+            0.4640419947506562,
+            0.6639329608938548,
             0.301
           ],
           "rotation": [
@@ -2380,7 +2380,50 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09921787709497207,
+            "height": 0.11906145251396648,
+            "depth": 0.003
+          }
+        },
+        "material_refs": [
+          {
+            "material_id": "group-line"
+          }
+        ]
+      },
+      {
+        "id": "GroupLine_OscillatorA_Right",
+        "name": "OSCILLATOR A grouping line",
+        "kind": "primitive",
+        "parent": "Controls",
+        "transform": {
+          "position": [
+            0.1742782152230971,
+            0.6639329608938548,
+            0.301
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+          "type": "box",
+          "parameters": {
+            "width": 0.003779527559055118,
+            "height": 0.11906145251396648,
             "depth": 0.003
           }
         },
@@ -2399,7 +2442,7 @@
         "transform": {
           "position": [
             0.31916010498687664,
-            0.715195530726257,
+            0.706927374301676,
             0.301
           ],
           "rotation": [
@@ -2424,8 +2467,8 @@
         "font_family": "Arial",
         "font_size": 0.18,
         "size": [
-          0.2391181102362205,
-          0.018
+          0.2260157480314961,
+          0.02
         ],
         "material_refs": [
           {
@@ -2441,7 +2484,7 @@
         "transform": {
           "position": [
             0.03569553805774275,
-            0.6738547486033519,
+            0.6639329608938548,
             0.294
           ],
           "rotation": [
@@ -2465,8 +2508,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.26036745406824147,
-            "height": 0.09921787709497207,
+            "width": 0.24356955380577427,
+            "height": 0.11906145251396648,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -2510,7 +2553,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.26036745406824147,
+            "width": 0.24356955380577427,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -2529,7 +2572,7 @@
         "transform": {
           "position": [
             0.03569553805774275,
-            0.6242458100558659,
+            0.6044022346368715,
             0.301
           ],
           "rotation": [
@@ -2553,7 +2596,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.26036745406824147,
+            "width": 0.24356955380577427,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -2565,14 +2608,14 @@
         ]
       },
       {
-        "id": "GroupLine_Mixer_Right",
+        "id": "GroupLine_Mixer_Left",
         "name": "MIXER grouping line",
         "kind": "primitive",
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.09448818897637797,
-            0.6738547486033519,
+            0.15748031496062992,
+            0.6639329608938548,
             0.301
           ],
           "rotation": [
@@ -2597,7 +2640,50 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09921787709497207,
+            "height": 0.11906145251396648,
+            "depth": 0.003
+          }
+        },
+        "material_refs": [
+          {
+            "material_id": "group-line"
+          }
+        ]
+      },
+      {
+        "id": "GroupLine_Mixer_Right",
+        "name": "MIXER grouping line",
+        "kind": "primitive",
+        "parent": "Controls",
+        "transform": {
+          "position": [
+            -0.08608923884514433,
+            0.6639329608938548,
+            0.301
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+          "type": "box",
+          "parameters": {
+            "width": 0.003779527559055118,
+            "height": 0.11906145251396648,
             "depth": 0.003
           }
         },
@@ -2616,7 +2702,7 @@
         "transform": {
           "position": [
             0.03569553805774275,
-            0.715195530726257,
+            0.706927374301676,
             0.301
           ],
           "rotation": [
@@ -2641,8 +2727,8 @@
         "font_family": "Arial",
         "font_size": 0.18,
         "size": [
-          0.20308661417322835,
-          0.018
+          0.18998425196850394,
+          0.02
         ],
         "material_refs": [
           {
@@ -2657,8 +2743,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.625721784776903,
-            0.5694692737430167,
+            0.6299212598425197,
+            0.5386703910614525,
             0.294
           ],
           "rotation": [
@@ -2682,8 +2768,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.3065616797900263,
-            "height": 0.09715083798882682,
+            "width": 0.2981627296587927,
+            "height": 0.11658100558659219,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -2702,8 +2788,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.625721784776903,
-            0.6180446927374301,
+            0.6299212598425197,
+            0.5969608938547486,
             0.301
           ],
           "rotation": [
@@ -2727,7 +2813,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.3065616797900263,
+            "width": 0.2981627296587927,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -2745,8 +2831,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.625721784776903,
-            0.5208938547486033,
+            0.6299212598425197,
+            0.4803798882681564,
             0.301
           ],
           "rotation": [
@@ -2770,7 +2856,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.3065616797900263,
+            "width": 0.2981627296587927,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -2789,7 +2875,7 @@
         "transform": {
           "position": [
             0.779002624671916,
-            0.5694692737430167,
+            0.5386703910614525,
             0.301
           ],
           "rotation": [
@@ -2814,7 +2900,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09715083798882682,
+            "height": 0.11658100558659219,
             "depth": 0.003
           }
         },
@@ -2831,8 +2917,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.4724409448818898,
-            0.5694692737430167,
+            0.4808398950131234,
+            0.5386703910614525,
             0.301
           ],
           "rotation": [
@@ -2857,7 +2943,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09715083798882682,
+            "height": 0.11658100558659219,
             "depth": 0.003
           }
         },
@@ -2875,8 +2961,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.625721784776903,
-            0.6097765363128491,
+            0.6299212598425197,
+            0.5804245810055866,
             0.301
           ],
           "rotation": [
@@ -2901,8 +2987,8 @@
         "font_family": "Arial",
         "font_size": 0.18,
         "size": [
-          0.2391181102362205,
-          0.018
+          0.23256692913385832,
+          0.02
         ],
         "material_refs": [
           {
@@ -2917,8 +3003,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.24041994750656165,
-            0.5694692737430167,
+            0.2362204724409449,
+            0.5386703910614525,
             0.294
           ],
           "rotation": [
@@ -2942,8 +3028,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.4640419947506562,
-            "height": 0.09715083798882682,
+            "width": 0.45564304461942257,
+            "height": 0.11658100558659219,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -2962,8 +3048,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.24041994750656165,
-            0.6180446927374301,
+            0.2362204724409449,
+            0.5969608938547486,
             0.301
           ],
           "rotation": [
@@ -2987,7 +3073,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.4640419947506562,
+            "width": 0.45564304461942257,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -3005,8 +3091,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.24041994750656165,
-            0.5208938547486033,
+            0.2362204724409449,
+            0.4803798882681564,
             0.301
           ],
           "rotation": [
@@ -3030,7 +3116,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.4640419947506562,
+            "width": 0.45564304461942257,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -3042,14 +3128,14 @@
         ]
       },
       {
-        "id": "GroupLine_OscillatorB_Right",
+        "id": "GroupLine_OscillatorB_Left",
         "name": "OSCILLATOR B grouping line",
         "kind": "primitive",
         "parent": "Controls",
         "transform": {
           "position": [
-            0.00839895013123364,
-            0.5694692737430167,
+            0.4640419947506562,
+            0.5386703910614525,
             0.301
           ],
           "rotation": [
@@ -3074,7 +3160,50 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09715083798882682,
+            "height": 0.11658100558659219,
+            "depth": 0.003
+          }
+        },
+        "material_refs": [
+          {
+            "material_id": "group-line"
+          }
+        ]
+      },
+      {
+        "id": "GroupLine_OscillatorB_Right",
+        "name": "OSCILLATOR B grouping line",
+        "kind": "primitive",
+        "parent": "Controls",
+        "transform": {
+          "position": [
+            0.00839895013123364,
+            0.5386703910614525,
+            0.301
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+          "type": "box",
+          "parameters": {
+            "width": 0.003779527559055118,
+            "height": 0.11658100558659219,
             "depth": 0.003
           }
         },
@@ -3092,8 +3221,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.24041994750656165,
-            0.6097765363128491,
+            0.2362204724409449,
+            0.5804245810055866,
             0.301
           ],
           "rotation": [
@@ -3119,7 +3248,7 @@
         "font_size": 0.18,
         "size": [
           0.24,
-          0.018
+          0.02
         ],
         "material_refs": [
           {
@@ -3134,8 +3263,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.046194225721784755,
-            0.5694692737430167,
+            -0.04199475065616803,
+            0.5386703910614525,
             0.294
           ],
           "rotation": [
@@ -3159,8 +3288,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.09658792650918635,
-            "height": 0.09715083798882682,
+            "width": 0.08818897637795275,
+            "height": 0.11658100558659219,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -3179,8 +3308,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.046194225721784755,
-            0.6180446927374301,
+            -0.04199475065616803,
+            0.5969608938547486,
             0.301
           ],
           "rotation": [
@@ -3204,7 +3333,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.09658792650918635,
+            "width": 0.08818897637795275,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -3222,8 +3351,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.046194225721784755,
-            0.5208938547486033,
+            -0.04199475065616803,
+            0.4803798882681564,
             0.301
           ],
           "rotation": [
@@ -3247,7 +3376,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.09658792650918635,
+            "width": 0.08818897637795275,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -3266,7 +3395,7 @@
         "transform": {
           "position": [
             0.0020997375328083655,
-            0.5694692737430167,
+            0.5386703910614525,
             0.301
           ],
           "rotation": [
@@ -3291,7 +3420,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09715083798882682,
+            "height": 0.11658100558659219,
             "depth": 0.003
           }
         },
@@ -3308,8 +3437,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.09448818897637797,
-            0.5694692737430167,
+            -0.08608923884514433,
+            0.5386703910614525,
             0.301
           ],
           "rotation": [
@@ -3334,7 +3463,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09715083798882682,
+            "height": 0.11658100558659219,
             "depth": 0.003
           }
         },
@@ -3352,8 +3481,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.046194225721784755,
-            0.6097765363128491,
+            -0.04199475065616803,
+            0.5804245810055866,
             0.301
           ],
           "rotation": [
@@ -3378,8 +3507,8 @@
         "font_family": "Arial",
         "font_size": 0.18,
         "size": [
-          0.07533858267716535,
-          0.018
+          0.06878740157480315,
+          0.02
         ],
         "material_refs": [
           {
@@ -3394,8 +3523,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.625721784776903,
-            0.47231843575418997,
+            0.6299212598425197,
+            0.4220893854748603,
             0.294
           ],
           "rotation": [
@@ -3419,8 +3548,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.3065616797900263,
-            "height": 0.09715083798882682,
+            "width": 0.2981627296587927,
+            "height": 0.11658100558659219,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -3439,8 +3568,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.625721784776903,
-            0.4237430167597765,
+            0.6299212598425197,
+            0.3637988826815643,
             0.301
           ],
           "rotation": [
@@ -3464,7 +3593,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.3065616797900263,
+            "width": 0.2981627296587927,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -3483,7 +3612,7 @@
         "transform": {
           "position": [
             0.779002624671916,
-            0.47231843575418997,
+            0.4220893854748603,
             0.301
           ],
           "rotation": [
@@ -3508,7 +3637,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09715083798882682,
+            "height": 0.11658100558659219,
             "depth": 0.003
           }
         },
@@ -3525,8 +3654,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.4724409448818898,
-            0.47231843575418997,
+            0.4808398950131234,
+            0.4220893854748603,
             0.301
           ],
           "rotation": [
@@ -3551,7 +3680,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09715083798882682,
+            "height": 0.11658100558659219,
             "depth": 0.003
           }
         },
@@ -3569,8 +3698,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            0.625721784776903,
-            0.5126256983240223,
+            0.6299212598425197,
+            0.4638435754189944,
             0.301
           ],
           "rotation": [
@@ -3595,8 +3724,8 @@
         "font_family": "Arial",
         "font_size": 0.18,
         "size": [
-          0.2391181102362205,
-          0.018
+          0.23256692913385832,
+          0.02
         ],
         "material_refs": [
           {
@@ -3612,7 +3741,7 @@
         "transform": {
           "position": [
             0.18897637795275593,
-            0.47231843575418997,
+            0.4220893854748603,
             0.294
           ],
           "rotation": [
@@ -3636,8 +3765,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.5669291338582677,
-            "height": 0.09715083798882682,
+            "width": 0.5501312335958005,
+            "height": 0.11658100558659219,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -3657,7 +3786,7 @@
         "transform": {
           "position": [
             0.18897637795275593,
-            0.5208938547486033,
+            0.4803798882681564,
             0.301
           ],
           "rotation": [
@@ -3681,7 +3810,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.5669291338582677,
+            "width": 0.5501312335958005,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -3700,7 +3829,7 @@
         "transform": {
           "position": [
             0.18897637795275593,
-            0.4237430167597765,
+            0.3637988826815643,
             0.301
           ],
           "rotation": [
@@ -3724,7 +3853,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.5669291338582677,
+            "width": 0.5501312335958005,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -3736,14 +3865,14 @@
         ]
       },
       {
-        "id": "GroupLine_Performance_Right",
+        "id": "GroupLine_Performance_Left",
         "name": "PERFORMANCE grouping line",
         "kind": "primitive",
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.09448818897637797,
-            0.47231843575418997,
+            0.4640419947506562,
+            0.4220893854748603,
             0.301
           ],
           "rotation": [
@@ -3768,7 +3897,50 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09715083798882682,
+            "height": 0.11658100558659219,
+            "depth": 0.003
+          }
+        },
+        "material_refs": [
+          {
+            "material_id": "group-line"
+          }
+        ]
+      },
+      {
+        "id": "GroupLine_Performance_Right",
+        "name": "PERFORMANCE grouping line",
+        "kind": "primitive",
+        "parent": "Controls",
+        "transform": {
+          "position": [
+            -0.08608923884514433,
+            0.4220893854748603,
+            0.301
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+          "type": "box",
+          "parameters": {
+            "width": 0.003779527559055118,
+            "height": 0.11658100558659219,
             "depth": 0.003
           }
         },
@@ -3787,7 +3959,7 @@
         "transform": {
           "position": [
             0.18897637795275593,
-            0.5126256983240223,
+            0.4638435754189944,
             0.301
           ],
           "rotation": [
@@ -3813,7 +3985,7 @@
         "font_size": 0.18,
         "size": [
           0.24,
-          0.018
+          0.02
         ],
         "material_refs": [
           {
@@ -3829,7 +4001,7 @@
         "transform": {
           "position": [
             -0.27401574803149614,
-            0.5736033519553072,
+            0.543631284916201,
             0.294
           ],
           "rotation": [
@@ -3853,8 +4025,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.3548556430446195,
-            "height": 0.29972067039106143,
+            "width": 0.3380577427821523,
+            "height": 0.35966480446927374,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -3898,7 +4070,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.3548556430446195,
+            "width": 0.3380577427821523,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -3917,7 +4089,7 @@
         "transform": {
           "position": [
             -0.27401574803149614,
-            0.4237430167597765,
+            0.3637988826815643,
             0.301
           ],
           "rotation": [
@@ -3941,7 +4113,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.3548556430446195,
+            "width": 0.3380577427821523,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -3959,8 +4131,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.09658792650918642,
-            0.5736033519553072,
+            -0.10498687664041989,
+            0.543631284916201,
             0.301
           ],
           "rotation": [
@@ -3985,7 +4157,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.29972067039106143,
+            "height": 0.35966480446927374,
             "depth": 0.003
           }
         },
@@ -4002,8 +4174,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.4514435695538058,
-            0.5736033519553072,
+            -0.4430446194225722,
+            0.543631284916201,
             0.301
           ],
           "rotation": [
@@ -4028,7 +4200,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.29972067039106143,
+            "height": 0.35966480446927374,
             "depth": 0.003
           }
         },
@@ -4047,7 +4219,7 @@
         "transform": {
           "position": [
             -0.27401574803149614,
-            0.715195530726257,
+            0.706927374301676,
             0.301
           ],
           "rotation": [
@@ -4073,7 +4245,7 @@
         "font_size": 0.18,
         "size": [
           0.24,
-          0.018
+          0.02
         ],
         "material_refs": [
           {
@@ -4088,8 +4260,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.6173228346456693,
-            0.5736033519553072,
+            -0.6215223097112862,
+            0.543631284916201,
             0.294
           ],
           "rotation": [
@@ -4113,8 +4285,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.3317585301837271,
-            "height": 0.29972067039106143,
+            "width": 0.3233595800524935,
+            "height": 0.35966480446927374,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -4133,7 +4305,7 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.6173228346456693,
+            -0.6215223097112862,
             0.723463687150838,
             0.301
           ],
@@ -4158,7 +4330,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.3317585301837271,
+            "width": 0.3233595800524935,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -4176,8 +4348,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.6173228346456693,
-            0.4237430167597765,
+            -0.6215223097112862,
+            0.3637988826815643,
             0.301
           ],
           "rotation": [
@@ -4201,7 +4373,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.3317585301837271,
+            "width": 0.3233595800524935,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -4213,14 +4385,14 @@
         ]
       },
       {
-        "id": "GroupLine_Delay_Right",
+        "id": "GroupLine_Delay_Left",
         "name": "DELAY EFFECT grouping line",
         "kind": "primitive",
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.7832020997375327,
-            0.5736033519553072,
+            -0.4598425196850395,
+            0.543631284916201,
             0.301
           ],
           "rotation": [
@@ -4245,7 +4417,50 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.29972067039106143,
+            "height": 0.35966480446927374,
+            "depth": 0.003
+          }
+        },
+        "material_refs": [
+          {
+            "material_id": "group-line"
+          }
+        ]
+      },
+      {
+        "id": "GroupLine_Delay_Right",
+        "name": "DELAY EFFECT grouping line",
+        "kind": "primitive",
+        "parent": "Controls",
+        "transform": {
+          "position": [
+            -0.7832020997375327,
+            0.543631284916201,
+            0.301
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+          "type": "box",
+          "parameters": {
+            "width": 0.003779527559055118,
+            "height": 0.35966480446927374,
             "depth": 0.003
           }
         },
@@ -4263,8 +4478,8 @@
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.6173228346456693,
-            0.715195530726257,
+            -0.6215223097112862,
+            0.706927374301676,
             0.301
           ],
           "rotation": [
@@ -4290,7 +4505,7 @@
         "font_size": 0.18,
         "size": [
           0.24,
-          0.018
+          0.02
         ],
         "material_refs": [
           {
@@ -4306,7 +4521,7 @@
         "transform": {
           "position": [
             0.7002624671916011,
-            0.37206703910614525,
+            0.3017877094972067,
             0.294
           ],
           "rotation": [
@@ -4331,7 +4546,7 @@
           "type": "rounded",
           "parameters": {
             "width": 0.15748031496062995,
-            "height": 0.09921787709497207,
+            "height": 0.11906145251396648,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -4351,7 +4566,7 @@
         "transform": {
           "position": [
             0.7002624671916011,
-            0.4216759776536313,
+            0.3613184357541899,
             0.301
           ],
           "rotation": [
@@ -4394,7 +4609,7 @@
         "transform": {
           "position": [
             0.7002624671916011,
-            0.3224581005586592,
+            0.2422569832402235,
             0.301
           ],
           "rotation": [
@@ -4437,7 +4652,7 @@
         "transform": {
           "position": [
             0.779002624671916,
-            0.37206703910614525,
+            0.3017877094972067,
             0.301
           ],
           "rotation": [
@@ -4462,7 +4677,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09921787709497207,
+            "height": 0.11906145251396648,
             "depth": 0.003
           }
         },
@@ -4480,7 +4695,7 @@
         "transform": {
           "position": [
             0.6215223097112861,
-            0.37206703910614525,
+            0.3017877094972067,
             0.301
           ],
           "rotation": [
@@ -4505,7 +4720,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09921787709497207,
+            "height": 0.11906145251396648,
             "depth": 0.003
           }
         },
@@ -4524,7 +4739,7 @@
         "transform": {
           "position": [
             0.7002624671916011,
-            0.4134078212290503,
+            0.3447821229050279,
             0.301
           ],
           "rotation": [
@@ -4550,7 +4765,7 @@
         "font_size": 0.18,
         "size": [
           0.12283464566929136,
-          0.018
+          0.02
         ],
         "material_refs": [
           {
@@ -4560,13 +4775,13 @@
       },
       {
         "id": "Panel_Program",
-        "name": "PROGRAM panel",
+        "name": "PROGRAMMER panel",
         "kind": "primitive",
         "parent": "Controls",
         "transform": {
           "position": [
-            0.15958005249343837,
-            0.37206703910614525,
+            0.006299212598425186,
+            0.3017877094972067,
             0.294
           ],
           "rotation": [
@@ -4590,8 +4805,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.5837270341207349,
-            "height": 0.09921787709497207,
+            "width": 0.8902887139107613,
+            "height": 0.11906145251396648,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -4605,13 +4820,13 @@
       },
       {
         "id": "GroupLine_Program_Top",
-        "name": "PROGRAM grouping line",
+        "name": "PROGRAMMER grouping line",
         "kind": "primitive",
         "parent": "Controls",
         "transform": {
           "position": [
-            0.15958005249343837,
-            0.4216759776536313,
+            0.006299212598425186,
+            0.3613184357541899,
             0.301
           ],
           "rotation": [
@@ -4635,7 +4850,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.5837270341207349,
+            "width": 0.8902887139107613,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -4648,13 +4863,13 @@
       },
       {
         "id": "GroupLine_Program_Bottom",
-        "name": "PROGRAM grouping line",
+        "name": "PROGRAMMER grouping line",
         "kind": "primitive",
         "parent": "Controls",
         "transform": {
           "position": [
-            0.15958005249343837,
-            0.3224581005586592,
+            0.006299212598425186,
+            0.2422569832402235,
             0.301
           ],
           "rotation": [
@@ -4678,7 +4893,7 @@
         "geometry": {
           "type": "box",
           "parameters": {
-            "width": 0.5837270341207349,
+            "width": 0.8902887139107613,
             "height": 0.0037206703910614525,
             "depth": 0.003
           }
@@ -4691,13 +4906,13 @@
       },
       {
         "id": "GroupLine_Program_Left",
-        "name": "PROGRAM grouping line",
+        "name": "PROGRAMMER grouping line",
         "kind": "primitive",
         "parent": "Controls",
         "transform": {
           "position": [
             0.4514435695538058,
-            0.37206703910614525,
+            0.3017877094972067,
             0.301
           ],
           "rotation": [
@@ -4722,7 +4937,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09921787709497207,
+            "height": 0.11906145251396648,
             "depth": 0.003
           }
         },
@@ -4734,13 +4949,13 @@
       },
       {
         "id": "GroupLine_Program_Right",
-        "name": "PROGRAM grouping line",
+        "name": "PROGRAMMER grouping line",
         "kind": "primitive",
         "parent": "Controls",
         "transform": {
           "position": [
-            -0.13228346456692908,
-            0.37206703910614525,
+            -0.43884514435695543,
+            0.3017877094972067,
             0.301
           ],
           "rotation": [
@@ -4765,7 +4980,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09921787709497207,
+            "height": 0.11906145251396648,
             "depth": 0.003
           }
         },
@@ -4777,14 +4992,14 @@
       },
       {
         "id": "Label_Program",
-        "name": "PROGRAM label",
+        "name": "PROGRAMMER label",
         "kind": "visual",
         "visual_type": "text",
         "parent": "Controls",
         "transform": {
           "position": [
-            0.15958005249343837,
-            0.4134078212290503,
+            0.006299212598425186,
+            0.3447821229050279,
             0.301
           ],
           "rotation": [
@@ -4805,12 +5020,12 @@
         ],
         "visible": true,
         "locked": false,
-        "text": "PROGRAM",
+        "text": "PROGRAMMER",
         "font_family": "Arial",
         "font_size": 0.18,
         "size": [
           0.24,
-          0.018
+          0.02
         ],
         "material_refs": [
           {
@@ -4826,7 +5041,7 @@
         "transform": {
           "position": [
             -0.6173228346456693,
-            0.37206703910614525,
+            0.3017877094972067,
             0.294
           ],
           "rotation": [
@@ -4851,7 +5066,7 @@
           "type": "rounded",
           "parameters": {
             "width": 0.3317585301837271,
-            "height": 0.09921787709497207,
+            "height": 0.11906145251396648,
             "depth": 0.008,
             "radius": 0.003,
             "segments": 3
@@ -4871,7 +5086,7 @@
         "transform": {
           "position": [
             -0.6173228346456693,
-            0.4216759776536313,
+            0.3613184357541899,
             0.301
           ],
           "rotation": [
@@ -4914,7 +5129,7 @@
         "transform": {
           "position": [
             -0.6173228346456693,
-            0.3224581005586592,
+            0.2422569832402235,
             0.301
           ],
           "rotation": [
@@ -4957,7 +5172,7 @@
         "transform": {
           "position": [
             -0.4514435695538058,
-            0.37206703910614525,
+            0.3017877094972067,
             0.301
           ],
           "rotation": [
@@ -4982,7 +5197,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09921787709497207,
+            "height": 0.11906145251396648,
             "depth": 0.003
           }
         },
@@ -5000,7 +5215,7 @@
         "transform": {
           "position": [
             -0.7832020997375327,
-            0.37206703910614525,
+            0.3017877094972067,
             0.301
           ],
           "rotation": [
@@ -5025,7 +5240,7 @@
           "type": "box",
           "parameters": {
             "width": 0.003779527559055118,
-            "height": 0.09921787709497207,
+            "height": 0.11906145251396648,
             "depth": 0.003
           }
         },
@@ -5044,7 +5259,7 @@
         "transform": {
           "position": [
             -0.6173228346456693,
-            0.4134078212290503,
+            0.3447821229050279,
             0.301
           ],
           "rotation": [
@@ -5070,7 +5285,7 @@
         "font_size": 0.18,
         "size": [
           0.24,
-          0.018
+          0.02
         ],
         "material_refs": [
           {
@@ -5087,7 +5302,7 @@
         "transform": {
           "position": [
             -0.2729658792650918,
-            0.6097765363128491,
+            0.5870391061452513,
             0.301
           ],
           "rotation": [
@@ -5112,8 +5327,8 @@
         "font_family": "Arial",
         "font_size": 0.18,
         "size": [
-          0.22,
-          0.016
+          0.23,
+          0.02
         ],
         "material_refs": [
           {
@@ -5130,7 +5345,7 @@
         "transform": {
           "position": [
             -0.2729658792650918,
-            0.5126256983240223,
+            0.4704581005586593,
             0.301
           ],
           "rotation": [
@@ -5155,8 +5370,94 @@
         "font_family": "Arial",
         "font_size": 0.18,
         "size": [
-          0.22,
-          0.016
+          0.23,
+          0.02
+        ],
+        "material_refs": [
+          {
+            "material_id": "pointer"
+          }
+        ]
+      },
+      {
+        "id": "Label_OscillatorBShape",
+        "name": "SHAPE label",
+        "kind": "visual",
+        "visual_type": "text",
+        "parent": "Controls",
+        "transform": {
+          "position": [
+            0.24041994750656165,
+            0.510145251396648,
+            0.301
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "visible": true,
+        "locked": false,
+        "text": "SHAPE",
+        "font_family": "Arial",
+        "font_size": 0.014,
+        "size": [
+          0.10918635170603674,
+          0.018603351955307264
+        ],
+        "material_refs": [
+          {
+            "material_id": "pointer"
+          }
+        ]
+      },
+      {
+        "id": "Label_WheelDestination",
+        "name": "DESTINATION label",
+        "kind": "visual",
+        "visual_type": "text",
+        "parent": "Controls",
+        "transform": {
+          "position": [
+            0.5868766404199475,
+            0.38612290502793295,
+            0.301
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "visible": true,
+        "locked": false,
+        "text": "DESTINATION",
+        "font_family": "Arial",
+        "font_size": 0.014,
+        "size": [
+          0.15118110236220472,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -5520,7 +5821,7 @@
         "transform": {
           "position": [
             -0.7275590551181103,
-            0.38343575418994413,
+            0.3154301675977653,
             0.306
           ],
           "rotation": [
@@ -5563,7 +5864,7 @@
         "transform": {
           "position": [
             -0.7275590551181103,
-            0.38343575418994413,
+            0.3154301675977653,
             0.31
           ],
           "rotation": [
@@ -5607,7 +5908,7 @@
         "transform": {
           "position": [
             -0.7275590551181103,
-            0.3575977653631285,
+            0.2844245810055866,
             0.301
           ],
           "rotation": [
@@ -5630,10 +5931,10 @@
         "locked": false,
         "text": "MIDI",
         "font_family": "Arial",
-        "font_size": 0.009,
+        "font_size": 0.0115,
         "size": [
           0.048293963254593175,
-          0.012402234636871508
+          0.01446927374301676
         ],
         "material_refs": [
           {
@@ -5650,7 +5951,7 @@
         "transform": {
           "position": [
             0.7254593175853019,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -5673,10 +5974,10 @@
         "locked": false,
         "text": "FILT ENV",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07769028871391076,
-          0.022737430167597765
+          0.07139107611548556,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -5693,7 +5994,7 @@
         "transform": {
           "position": [
             0.6456692913385828,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -5716,10 +6017,10 @@
         "locked": false,
         "text": "OSC B",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05669291338582677,
-          0.022737430167597765
+          0.050393700787401574,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -5736,7 +6037,7 @@
         "transform": {
           "position": [
             0.5868766404199475,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -5759,10 +6060,10 @@
         "locked": false,
         "text": "FREQ",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -5779,7 +6080,7 @@
         "transform": {
           "position": [
             0.5448818897637796,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -5802,10 +6103,10 @@
         "locked": false,
         "text": "PWA",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -5822,7 +6123,7 @@
         "transform": {
           "position": [
             0.5028871391076116,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -5845,10 +6146,10 @@
         "locked": false,
         "text": "FILT",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.031496062992125984,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -5865,7 +6166,7 @@
         "transform": {
           "position": [
             0.420997375328084,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -5888,10 +6189,10 @@
         "locked": false,
         "text": "FREQ",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05669291338582677,
-          0.022737430167597765
+          0.050393700787401574,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -5908,7 +6209,7 @@
         "transform": {
           "position": [
             0.36220472440944884,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -5931,10 +6232,10 @@
         "locked": false,
         "text": "SAW",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -5951,7 +6252,7 @@
         "transform": {
           "position": [
             0.32020997375328086,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -5974,10 +6275,10 @@
         "locked": false,
         "text": "PULSE",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -5994,7 +6295,7 @@
         "transform": {
           "position": [
             0.26141732283464564,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6017,10 +6318,10 @@
         "locked": false,
         "text": "PW",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05669291338582677,
-          0.022737430167597765
+          0.050393700787401574,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6037,7 +6338,7 @@
         "transform": {
           "position": [
             0.19632545931758535,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6060,10 +6361,10 @@
         "locked": false,
         "text": "SYNC",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05669291338582677,
-          0.022737430167597765
+          0.031496062992125984,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6080,7 +6381,7 @@
         "transform": {
           "position": [
             0.11653543307086611,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6103,10 +6404,10 @@
         "locked": false,
         "text": "OSC A",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6123,7 +6424,7 @@
         "transform": {
           "position": [
             0.0409448818897638,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6146,10 +6447,10 @@
         "locked": false,
         "text": "OSC B",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6166,7 +6467,7 @@
         "transform": {
           "position": [
             -0.03464566929133852,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6189,10 +6490,10 @@
         "locked": false,
         "text": "NOISE",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6209,7 +6510,7 @@
         "transform": {
           "position": [
             -0.03464566929133852,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -6232,10 +6533,10 @@
         "locked": false,
         "text": "EXT IN",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.06929133858267716,
-          0.022737430167597765
+          0.04409448818897638,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6252,7 +6553,7 @@
         "transform": {
           "position": [
             -0.1333333333333334,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6275,10 +6576,10 @@
         "locked": false,
         "text": "CUTOFF",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.06929133858267716,
-          0.022737430167597765
+          0.04409448818897638,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6295,7 +6596,7 @@
         "transform": {
           "position": [
             -0.20892388451443564,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6318,10 +6619,10 @@
         "locked": false,
         "text": "RESO",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6338,7 +6639,7 @@
         "transform": {
           "position": [
             -0.284514435695538,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6361,10 +6662,10 @@
         "locked": false,
         "text": "ENV AMT",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6381,7 +6682,7 @@
         "transform": {
           "position": [
             -0.36010498687664044,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6404,10 +6705,10 @@
         "locked": false,
         "text": "KBD",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05669291338582677,
-          0.022737430167597765
+          0.050393700787401574,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6424,7 +6725,7 @@
         "transform": {
           "position": [
             -0.41889763779527556,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6447,10 +6748,10 @@
         "locked": false,
         "text": "HPF",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05669291338582677,
-          0.022737430167597765
+          0.03569553805774278,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6467,7 +6768,7 @@
         "transform": {
           "position": [
             -0.41889763779527556,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -6490,10 +6791,10 @@
         "locked": false,
         "text": "INV",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05669291338582677,
-          0.022737430167597765
+          0.03569553805774278,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6510,7 +6811,7 @@
         "transform": {
           "position": [
             -0.1333333333333334,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -6533,10 +6834,10 @@
         "locked": false,
         "text": "ATTACK",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.06929133858267716,
-          0.022737430167597765
+          0.04409448818897638,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6553,7 +6854,7 @@
         "transform": {
           "position": [
             -0.20892388451443564,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -6576,10 +6877,10 @@
         "locked": false,
         "text": "DECAY",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6596,7 +6897,7 @@
         "transform": {
           "position": [
             -0.284514435695538,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -6619,10 +6920,10 @@
         "locked": false,
         "text": "SUSTAIN",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6639,7 +6940,7 @@
         "transform": {
           "position": [
             -0.36010498687664044,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -6662,10 +6963,10 @@
         "locked": false,
         "text": "RELEASE",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05669291338582677,
-          0.022737430167597765
+          0.050393700787401574,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6682,7 +6983,7 @@
         "transform": {
           "position": [
             -0.5007874015748032,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6705,10 +7006,10 @@
         "locked": false,
         "text": "TIME",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6725,7 +7026,7 @@
         "transform": {
           "position": [
             -0.5763779527559055,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6748,10 +7049,10 @@
         "locked": false,
         "text": "SPREAD",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6768,7 +7069,7 @@
         "transform": {
           "position": [
             -0.651968503937008,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6791,10 +7092,10 @@
         "locked": false,
         "text": "DEPTH",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6811,7 +7112,7 @@
         "transform": {
           "position": [
             -0.7275590551181103,
-            0.6418156424581005,
+            0.6341675977653631,
             0.301
           ],
           "rotation": [
@@ -6834,10 +7135,10 @@
         "locked": false,
         "text": "RATE",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6854,7 +7155,7 @@
         "transform": {
           "position": [
             -0.5007874015748032,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -6877,10 +7178,10 @@
         "locked": false,
         "text": "FBACK",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6897,7 +7198,7 @@
         "transform": {
           "position": [
             -0.5763779527559055,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -6920,10 +7221,10 @@
         "locked": false,
         "text": "LO CUT",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6940,7 +7241,7 @@
         "transform": {
           "position": [
             -0.651968503937008,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -6963,10 +7264,10 @@
         "locked": false,
         "text": "HI CUT",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -6983,7 +7284,7 @@
         "transform": {
           "position": [
             -0.7275590551181103,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -7006,10 +7307,10 @@
         "locked": false,
         "text": "INV",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7026,7 +7327,7 @@
         "transform": {
           "position": [
             -0.5007874015748032,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -7049,10 +7350,10 @@
         "locked": false,
         "text": "ON",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7069,7 +7370,7 @@
         "transform": {
           "position": [
             -0.5763779527559055,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -7092,10 +7393,10 @@
         "locked": false,
         "text": "WET",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7112,7 +7413,7 @@
         "transform": {
           "position": [
             -0.651968503937008,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -7135,10 +7436,10 @@
         "locked": false,
         "text": "SYNC",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7155,7 +7456,7 @@
         "transform": {
           "position": [
             -0.7275590551181103,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -7178,10 +7479,10 @@
         "locked": false,
         "text": "MIDI",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7198,7 +7499,7 @@
         "transform": {
           "position": [
             0.7002624671916011,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -7221,10 +7522,10 @@
         "locked": false,
         "text": "MIDI",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7241,7 +7542,7 @@
         "transform": {
           "position": [
             0.6456692913385828,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -7264,10 +7565,10 @@
         "locked": false,
         "text": "FREQ",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05249343832020997,
-          0.022737430167597765
+          0.046194225721784776,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7284,7 +7585,7 @@
         "transform": {
           "position": [
             0.5868766404199475,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -7307,10 +7608,10 @@
         "locked": false,
         "text": "SAW",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7327,7 +7628,7 @@
         "transform": {
           "position": [
             0.5448818897637796,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -7350,10 +7651,10 @@
         "locked": false,
         "text": "TRI",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7370,7 +7671,7 @@
         "transform": {
           "position": [
             0.5028871391076116,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -7393,10 +7694,10 @@
         "locked": false,
         "text": "PULSE",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.031496062992125984,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7413,7 +7714,7 @@
         "transform": {
           "position": [
             0.420997375328084,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -7436,10 +7737,10 @@
         "locked": false,
         "text": "FREQ",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07769028871391076,
-          0.022737430167597765
+          0.07139107611548556,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7456,7 +7757,7 @@
         "transform": {
           "position": [
             0.3412073490813648,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -7479,10 +7780,10 @@
         "locked": false,
         "text": "FINE",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05669291338582677,
-          0.022737430167597765
+          0.050393700787401574,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7499,7 +7800,7 @@
         "transform": {
           "position": [
             0.2824146981627297,
-            0.538463687150838,
+            0.5659553072625698,
             0.301
           ],
           "rotation": [
@@ -7520,12 +7821,12 @@
         ],
         "visible": true,
         "locked": false,
-        "text": "SAW",
+        "text": "∿",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.02099737532808399,
+          0.012402234636871508
         ],
         "material_refs": [
           {
@@ -7542,7 +7843,7 @@
         "transform": {
           "position": [
             0.24041994750656165,
-            0.538463687150838,
+            0.5659553072625698,
             0.301
           ],
           "rotation": [
@@ -7563,12 +7864,12 @@
         ],
         "visible": true,
         "locked": false,
-        "text": "TRI",
+        "text": "△",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.02099737532808399,
+          0.012402234636871508
         ],
         "material_refs": [
           {
@@ -7585,7 +7886,7 @@
         "transform": {
           "position": [
             0.19842519685039373,
-            0.538463687150838,
+            0.5659553072625698,
             0.301
           ],
           "rotation": [
@@ -7606,12 +7907,12 @@
         ],
         "visible": true,
         "locked": false,
-        "text": "PULSE",
+        "text": "▯",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.02099737532808399,
+          0.012402234636871508
         ],
         "material_refs": [
           {
@@ -7628,7 +7929,7 @@
         "transform": {
           "position": [
             0.1396325459317585,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -7651,10 +7952,10 @@
         "locked": false,
         "text": "PW",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05669291338582677,
-          0.022737430167597765
+          0.050393700787401574,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7671,7 +7972,7 @@
         "transform": {
           "position": [
             0.08083989501312337,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -7692,12 +7993,12 @@
         ],
         "visible": true,
         "locked": false,
-        "text": "LOW FREQ",
+        "text": "LOFRQ",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7714,7 +8015,7 @@
         "transform": {
           "position": [
             0.038845144356955345,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -7737,10 +8038,10 @@
         "locked": false,
         "text": "KBD",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.031496062992125984,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7757,7 +8058,7 @@
         "transform": {
           "position": [
             0.7254593175853019,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -7780,10 +8081,10 @@
         "locked": false,
         "text": "LFO NOISE",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05249343832020997,
-          0.022737430167597765
+          0.046194225721784776,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -7800,7 +8101,7 @@
         "transform": {
           "position": [
             0.6708661417322835,
-            0.43511173184357543,
+            0.4460670391061453,
             0.301
           ],
           "rotation": [
@@ -7821,12 +8122,12 @@
         ],
         "visible": true,
         "locked": false,
-        "text": "FREQ A",
+        "text": "FRQA",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.016536312849162012
         ],
         "material_refs": [
           {
@@ -7843,7 +8144,7 @@
         "transform": {
           "position": [
             0.6288713910761156,
-            0.43511173184357543,
+            0.4460670391061453,
             0.301
           ],
           "rotation": [
@@ -7864,12 +8165,12 @@
         ],
         "visible": true,
         "locked": false,
-        "text": "FREQ B",
+        "text": "B",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.016536312849162012
         ],
         "material_refs": [
           {
@@ -7886,7 +8187,7 @@
         "transform": {
           "position": [
             0.5868766404199475,
-            0.43511173184357543,
+            0.4460670391061453,
             0.301
           ],
           "rotation": [
@@ -7909,10 +8210,10 @@
         "locked": false,
         "text": "PWA",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.016536312849162012
         ],
         "material_refs": [
           {
@@ -7929,7 +8230,7 @@
         "transform": {
           "position": [
             0.5448818897637796,
-            0.43511173184357543,
+            0.4460670391061453,
             0.301
           ],
           "rotation": [
@@ -7950,12 +8251,12 @@
         ],
         "visible": true,
         "locked": false,
-        "text": "PWB",
+        "text": "B",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.016536312849162012
         ],
         "material_refs": [
           {
@@ -7972,7 +8273,7 @@
         "transform": {
           "position": [
             0.5028871391076116,
-            0.43511173184357543,
+            0.4460670391061453,
             0.301
           ],
           "rotation": [
@@ -7995,10 +8296,10 @@
         "locked": false,
         "text": "FILT",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.031496062992125984,
+          0.016536312849162012
         ],
         "material_refs": [
           {
@@ -8015,7 +8316,7 @@
         "transform": {
           "position": [
             0.420997375328084,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -8038,10 +8339,10 @@
         "locked": false,
         "text": "GLIDE",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07769028871391076,
-          0.022737430167597765
+          0.07139107611548556,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8058,7 +8359,7 @@
         "transform": {
           "position": [
             0.3412073490813648,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -8081,10 +8382,10 @@
         "locked": false,
         "text": "UNISON",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07769028871391076,
-          0.022737430167597765
+          0.07139107611548556,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8101,7 +8402,7 @@
         "transform": {
           "position": [
             -0.024146981627296605,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -8124,10 +8425,10 @@
         "locked": false,
         "text": "RELEASE",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.08188976377952756,
-          0.022737430167597765
+          0.07559055118110236,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8144,7 +8445,7 @@
         "transform": {
           "position": [
             0.059842519685039355,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -8167,10 +8468,10 @@
         "locked": false,
         "text": "VEL",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07769028871391076,
-          0.022737430167597765
+          0.07139107611548556,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8187,7 +8488,7 @@
         "transform": {
           "position": [
             0.7422572178477691,
-            0.538463687150838,
+            0.510145251396648,
             0.301
           ],
           "rotation": [
@@ -8210,10 +8511,10 @@
         "locked": false,
         "text": "TRIG",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.03989501312335958,
-          0.022737430167597765
+          0.03359580052493438,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8230,7 +8531,7 @@
         "transform": {
           "position": [
             -0.41889763779527556,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -8253,10 +8554,10 @@
         "locked": false,
         "text": "HOLD",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05669291338582677,
-          0.022737430167597765
+          0.03569553805774278,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8273,7 +8574,7 @@
         "transform": {
           "position": [
             -0.1333333333333334,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -8296,10 +8597,10 @@
         "locked": false,
         "text": "ATTACK",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.06929133858267716,
-          0.022737430167597765
+          0.04409448818897638,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8316,7 +8617,7 @@
         "transform": {
           "position": [
             -0.20682414698162735,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -8339,10 +8640,10 @@
         "locked": false,
         "text": "DECAY",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07139107611548556,
-          0.022737430167597765
+          0.06509186351706037,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8359,7 +8660,7 @@
         "transform": {
           "position": [
             -0.284514435695538,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -8382,10 +8683,10 @@
         "locked": false,
         "text": "SUSTAIN",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8402,7 +8703,7 @@
         "transform": {
           "position": [
             -0.36010498687664044,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -8425,10 +8726,10 @@
         "locked": false,
         "text": "RELEASE",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.05669291338582677,
-          0.022737430167597765
+          0.050393700787401574,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8445,7 +8746,7 @@
         "transform": {
           "position": [
             0.1396325459317585,
-            0.43511173184357543,
+            0.38612290502793295,
             0.301
           ],
           "rotation": [
@@ -8468,10 +8769,10 @@
         "locked": false,
         "text": "ANALOG",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07769028871391076,
-          0.022737430167597765
+          0.07139107611548556,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8488,7 +8789,7 @@
         "transform": {
           "position": [
             -0.5007874015748032,
-            0.34829608938547485,
+            0.27698324022346366,
             0.301
           ],
           "rotation": [
@@ -8511,10 +8812,10 @@
         "locked": false,
         "text": "TUNE",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8531,7 +8832,7 @@
         "transform": {
           "position": [
             -0.651968503937008,
-            0.34829608938547485,
+            0.27698324022346366,
             0.301
           ],
           "rotation": [
@@ -8554,10 +8855,10 @@
         "locked": false,
         "text": "VOLUME",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8574,7 +8875,7 @@
         "transform": {
           "position": [
             0.24776902887139107,
-            0.43614525139664806,
+            0.38736312849162013,
             0.301
           ],
           "rotation": [
@@ -8597,10 +8898,10 @@
         "locked": false,
         "text": "VOICES",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
           0.08818897637795275,
-          0.022737430167597765
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8617,7 +8918,7 @@
         "transform": {
           "position": [
             -0.5763779527559055,
-            0.34829608938547485,
+            0.27698324022346366,
             0.301
           ],
           "rotation": [
@@ -8640,10 +8941,10 @@
         "locked": false,
         "text": "A-440",
         "font_family": "Arial",
-        "font_size": 0.016,
+        "font_size": 0.014,
         "size": [
-          0.07349081364829396,
-          0.022737430167597765
+          0.06719160104986877,
+          0.018603351955307264
         ],
         "material_refs": [
           {
@@ -8659,7 +8960,7 @@
         "transform": {
           "position": [
             0.7254593175853019,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -8873,7 +9174,7 @@
         "transform": {
           "position": [
             0.6456692913385828,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -9087,7 +9388,7 @@
         "transform": {
           "position": [
             0.5868766404199475,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -9305,7 +9606,7 @@
         "transform": {
           "position": [
             0.5448818897637796,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -9523,7 +9824,7 @@
         "transform": {
           "position": [
             0.5028871391076116,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -9741,7 +10042,7 @@
         "transform": {
           "position": [
             0.420997375328084,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -9955,7 +10256,7 @@
         "transform": {
           "position": [
             0.36220472440944884,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -10173,7 +10474,7 @@
         "transform": {
           "position": [
             0.32020997375328086,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -10391,7 +10692,7 @@
         "transform": {
           "position": [
             0.26141732283464564,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -10605,7 +10906,7 @@
         "transform": {
           "position": [
             0.19632545931758535,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -10823,7 +11124,7 @@
         "transform": {
           "position": [
             0.11653543307086611,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -11037,7 +11338,7 @@
         "transform": {
           "position": [
             0.0409448818897638,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -11251,7 +11552,7 @@
         "transform": {
           "position": [
             -0.03464566929133852,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -11465,7 +11766,7 @@
         "transform": {
           "position": [
             -0.03464566929133852,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -11679,7 +11980,7 @@
         "transform": {
           "position": [
             -0.1333333333333334,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -11893,7 +12194,7 @@
         "transform": {
           "position": [
             -0.20892388451443564,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -12107,7 +12408,7 @@
         "transform": {
           "position": [
             -0.284514435695538,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -12321,7 +12622,7 @@
         "transform": {
           "position": [
             -0.36010498687664044,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -12535,7 +12836,7 @@
         "transform": {
           "position": [
             -0.41889763779527556,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -12753,7 +13054,7 @@
         "transform": {
           "position": [
             -0.41889763779527556,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -12971,7 +13272,7 @@
         "transform": {
           "position": [
             -0.1333333333333334,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -13185,7 +13486,7 @@
         "transform": {
           "position": [
             -0.20892388451443564,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -13399,7 +13700,7 @@
         "transform": {
           "position": [
             -0.284514435695538,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -13613,7 +13914,7 @@
         "transform": {
           "position": [
             -0.36010498687664044,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -13827,7 +14128,7 @@
         "transform": {
           "position": [
             -0.5007874015748032,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -14041,7 +14342,7 @@
         "transform": {
           "position": [
             -0.5763779527559055,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -14255,7 +14556,7 @@
         "transform": {
           "position": [
             -0.651968503937008,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -14469,7 +14770,7 @@
         "transform": {
           "position": [
             -0.7275590551181103,
-            0.6748882681564246,
+            0.6651731843575419,
             0.306
           ],
           "rotation": [
@@ -14683,7 +14984,7 @@
         "transform": {
           "position": [
             -0.5007874015748032,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -14897,7 +15198,7 @@
         "transform": {
           "position": [
             -0.5763779527559055,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -15111,7 +15412,7 @@
         "transform": {
           "position": [
             -0.651968503937008,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -15325,7 +15626,7 @@
         "transform": {
           "position": [
             -0.7275590551181103,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -15543,7 +15844,7 @@
         "transform": {
           "position": [
             -0.5007874015748032,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -15761,7 +16062,7 @@
         "transform": {
           "position": [
             -0.5763779527559055,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -15975,7 +16276,7 @@
         "transform": {
           "position": [
             -0.651968503937008,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -16193,7 +16494,7 @@
         "transform": {
           "position": [
             -0.7275590551181103,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -16411,7 +16712,7 @@
         "transform": {
           "position": [
             0.7002624671916011,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -16629,7 +16930,7 @@
         "transform": {
           "position": [
             0.6456692913385828,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -16843,7 +17144,7 @@
         "transform": {
           "position": [
             0.5868766404199475,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -17061,7 +17362,7 @@
         "transform": {
           "position": [
             0.5448818897637796,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -17279,7 +17580,7 @@
         "transform": {
           "position": [
             0.5028871391076116,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -17497,7 +17798,7 @@
         "transform": {
           "position": [
             0.420997375328084,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -17711,7 +18012,7 @@
         "transform": {
           "position": [
             0.3412073490813648,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -17925,7 +18226,7 @@
         "transform": {
           "position": [
             0.2824146981627297,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -18143,7 +18444,7 @@
         "transform": {
           "position": [
             0.24041994750656165,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -18361,7 +18662,7 @@
         "transform": {
           "position": [
             0.19842519685039373,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -18579,7 +18880,7 @@
         "transform": {
           "position": [
             0.1396325459317585,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -18793,7 +19094,7 @@
         "transform": {
           "position": [
             0.08083989501312337,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -19011,7 +19312,7 @@
         "transform": {
           "position": [
             0.038845144356955345,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -19229,7 +19530,7 @@
         "transform": {
           "position": [
             0.7254593175853019,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -19443,7 +19744,7 @@
         "transform": {
           "position": [
             0.6708661417322835,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -19661,7 +19962,7 @@
         "transform": {
           "position": [
             0.6288713910761156,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -19879,7 +20180,7 @@
         "transform": {
           "position": [
             0.5868766404199475,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -20097,7 +20398,7 @@
         "transform": {
           "position": [
             0.5448818897637796,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -20315,7 +20616,7 @@
         "transform": {
           "position": [
             0.5028871391076116,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -20533,7 +20834,7 @@
         "transform": {
           "position": [
             0.420997375328084,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -20747,7 +21048,7 @@
         "transform": {
           "position": [
             0.3412073490813648,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -20965,7 +21266,7 @@
         "transform": {
           "position": [
             -0.024146981627296605,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -21183,7 +21484,7 @@
         "transform": {
           "position": [
             0.059842519685039355,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -21401,7 +21702,7 @@
         "transform": {
           "position": [
             0.7422572178477691,
-            0.571536312849162,
+            0.5411508379888268,
             0.306
           ],
           "rotation": [
@@ -21619,7 +21920,7 @@
         "transform": {
           "position": [
             -0.41889763779527556,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -21837,7 +22138,7 @@
         "transform": {
           "position": [
             -0.1333333333333334,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -22051,7 +22352,7 @@
         "transform": {
           "position": [
             -0.20682414698162735,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -22265,7 +22566,7 @@
         "transform": {
           "position": [
             -0.284514435695538,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -22479,7 +22780,7 @@
         "transform": {
           "position": [
             -0.36010498687664044,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -22693,7 +22994,7 @@
         "transform": {
           "position": [
             0.1396325459317585,
-            0.46818435754189947,
+            0.4171284916201118,
             0.306
           ],
           "rotation": [
@@ -22907,7 +23208,7 @@
         "transform": {
           "position": [
             -0.5007874015748032,
-            0.3813687150837989,
+            0.3079888268156425,
             0.306
           ],
           "rotation": [
@@ -23121,7 +23422,7 @@
         "transform": {
           "position": [
             -0.651968503937008,
-            0.3813687150837989,
+            0.3079888268156425,
             0.306
           ],
           "rotation": [
@@ -23705,7 +24006,7 @@
         "transform": {
           "position": [
             0.6971128608923884,
-            0.37620111731843575,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -23785,7 +24086,7 @@
         "transform": {
           "position": [
             0.050393700787401685,
-            0.016536312849162016,
+            0.009921787709497198,
             0.006
           ],
           "rotation": [
@@ -23830,7 +24131,7 @@
         "transform": {
           "position": [
             -0.010498687664041939,
-            0.016536312849162016,
+            0.009921787709497198,
             0.005
           ],
           "rotation": [
@@ -23853,10 +24154,10 @@
         "locked": false,
         "text": "NEW AA",
         "font_family": "Arial",
-        "font_size": 0.011,
+        "font_size": 0.014,
         "size": [
-          0.07979002624671916,
-          0.016536312849162012
+          0.09448818897637795,
+          0.020670391061452513
         ],
         "material_refs": [
           {
@@ -23872,7 +24173,7 @@
         "transform": {
           "position": [
             0.050393700787401685,
-            -0.010335195530726315,
+            -0.014882681564245825,
             0.006
           ],
           "rotation": [
@@ -23917,7 +24218,7 @@
         "transform": {
           "position": [
             -0.010498687664041939,
-            -0.010335195530726315,
+            -0.014882681564245825,
             0.005
           ],
           "rotation": [
@@ -23940,10 +24241,10 @@
         "locked": false,
         "text": "NEW",
         "font_family": "Arial",
-        "font_size": 0.011,
+        "font_size": 0.014,
         "size": [
-          0.07979002624671916,
-          0.016536312849162012
+          0.09448818897637795,
+          0.020670391061452513
         ],
         "material_refs": [
           {
@@ -23959,7 +24260,7 @@
         "transform": {
           "position": [
             0.050393700787401685,
-            -0.037206703910614536,
+            -0.039687150837988905,
             0.006
           ],
           "rotation": [
@@ -24004,7 +24305,7 @@
         "transform": {
           "position": [
             -0.010498687664041939,
-            -0.037206703910614536,
+            -0.039687150837988905,
             0.005
           ],
           "rotation": [
@@ -24027,10 +24328,10 @@
         "locked": false,
         "text": "OLD",
         "font_family": "Arial",
-        "font_size": 0.011,
+        "font_size": 0.014,
         "size": [
-          0.07979002624671916,
-          0.016536312849162012
+          0.09448818897637795,
+          0.020670391061452513
         ],
         "material_refs": [
           {
@@ -24046,7 +24347,7 @@
         "transform": {
           "position": [
             0.24776902887139107,
-            0.4692178770949721,
+            0.4183687150837989,
             0.306
           ],
           "rotation": [
@@ -24245,7 +24546,7 @@
         "transform": {
           "position": [
             -0.5763779527559055,
-            0.3813687150837989,
+            0.3079888268156425,
             0.306
           ],
           "rotation": [
@@ -26675,7 +26976,7 @@
         "transform": {
           "position": [
             0.2834645669291339,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -26867,7 +27168,7 @@
         "transform": {
           "position": [
             0.25196850393700787,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -27059,7 +27360,7 @@
         "transform": {
           "position": [
             0.22047244094488186,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -27251,7 +27552,7 @@
         "transform": {
           "position": [
             0.420997375328084,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -27327,8 +27628,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.03422,
-            "height": 0.044800000000000006,
+            "width": 0.03186,
+            "height": 0.041440000000000005,
             "depth": 0.013,
             "radius": 0.004,
             "segments": 4
@@ -27372,8 +27673,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.029,
-            "height": 0.04,
+            "width": 0.027,
+            "height": 0.037,
             "depth": 0.016,
             "radius": 0.004,
             "segments": 4
@@ -27417,10 +27718,10 @@
         "locked": false,
         "text": "REC",
         "font_family": "Arial",
-        "font_size": 0.019,
+        "font_size": 0.016,
         "size": [
-          0.04,
-          0.024
+          0.038,
+          0.02
         ],
         "material_refs": [
           {
@@ -27436,7 +27737,7 @@
         "transform": {
           "position": [
             0.36220472440944884,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -27512,8 +27813,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.03422,
-            "height": 0.044800000000000006,
+            "width": 0.03186,
+            "height": 0.041440000000000005,
             "depth": 0.013,
             "radius": 0.004,
             "segments": 4
@@ -27557,8 +27858,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.029,
-            "height": 0.04,
+            "width": 0.027,
+            "height": 0.037,
             "depth": 0.016,
             "radius": 0.004,
             "segments": 4
@@ -27602,10 +27903,10 @@
         "locked": false,
         "text": "FILE",
         "font_family": "Arial",
-        "font_size": 0.019,
+        "font_size": 0.016,
         "size": [
-          0.04,
-          0.024
+          0.038,
+          0.02
         ],
         "material_refs": [
           {
@@ -27621,7 +27922,7 @@
         "transform": {
           "position": [
             0.32020997375328086,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -27697,8 +27998,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.03422,
-            "height": 0.044800000000000006,
+            "width": 0.03186,
+            "height": 0.041440000000000005,
             "depth": 0.013,
             "radius": 0.004,
             "segments": 4
@@ -27742,8 +28043,8 @@
         "geometry": {
           "type": "rounded",
           "parameters": {
-            "width": 0.029,
-            "height": 0.04,
+            "width": 0.027,
+            "height": 0.037,
             "depth": 0.016,
             "radius": 0.004,
             "segments": 4
@@ -27787,10 +28088,10 @@
         "locked": false,
         "text": "BANK",
         "font_family": "Arial",
-        "font_size": 0.019,
+        "font_size": 0.016,
         "size": [
-          0.04,
-          0.024
+          0.038,
+          0.02
         ],
         "material_refs": [
           {
@@ -27806,7 +28107,7 @@
         "transform": {
           "position": [
             0.18582677165354333,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -27991,7 +28292,7 @@
         "transform": {
           "position": [
             0.14383202099737533,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -28176,7 +28477,7 @@
         "transform": {
           "position": [
             0.10183727034120738,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -28361,7 +28662,7 @@
         "transform": {
           "position": [
             0.059842519685039355,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -28546,7 +28847,7 @@
         "transform": {
           "position": [
             0.01784776902887142,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -28731,7 +29032,7 @@
         "transform": {
           "position": [
             -0.024146981627296605,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -28916,7 +29217,7 @@
         "transform": {
           "position": [
             -0.06614173228346464,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -29101,7 +29402,7 @@
         "transform": {
           "position": [
             -0.10813648293963248,
-            0.3824022346368715,
+            0.30674860335195536,
             0.306
           ],
           "rotation": [
@@ -29279,6 +29580,92 @@
         ]
       },
       {
+        "id": "ProgramNumberLabel",
+        "name": "PROGRAM label",
+        "kind": "visual",
+        "visual_type": "text",
+        "parent": "Displays",
+        "transform": {
+          "position": [
+            0.25196850393700787,
+            0.2621005586592179,
+            0.301
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "visible": true,
+        "locked": false,
+        "text": "PROGRAM",
+        "font_family": "Arial",
+        "font_size": 0.014,
+        "size": [
+          0.08818897637795275,
+          0.016536312849162012
+        ],
+        "material_refs": [
+          {
+            "material_id": "pointer"
+          }
+        ]
+      },
+      {
+        "id": "ProgramSelectLabel",
+        "name": "PROGRAM SELECT label",
+        "kind": "visual",
+        "visual_type": "text",
+        "parent": "Displays",
+        "transform": {
+          "position": [
+            0.038845144356955345,
+            0.2621005586592179,
+            0.301
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "visible": true,
+        "locked": false,
+        "text": "PROGRAM SELECT",
+        "font_family": "Arial",
+        "font_size": 0.014,
+        "size": [
+          0.2099737532808399,
+          0.016536312849162012
+        ],
+        "material_refs": [
+          {
+            "material_id": "pointer"
+          }
+        ]
+      },
+      {
         "id": "ProgramNameFrame",
         "name": "Program name screen frame",
         "kind": "primitive",
@@ -29286,7 +29673,7 @@
         "transform": {
           "position": [
             -0.28556430446194236,
-            0.38343575418994413,
+            0.3079888268156425,
             0.305
           ],
           "rotation": [
@@ -29331,7 +29718,7 @@
         "transform": {
           "position": [
             -0.28556430446194236,
-            0.38343575418994413,
+            0.3079888268156425,
             0.311
           ],
           "rotation": [
@@ -29377,7 +29764,7 @@
         "transform": {
           "position": [
             -0.28556430446194236,
-            0.38343575418994413,
+            0.3079888268156425,
             0.315
           ],
           "rotation": [
@@ -29411,6 +29798,49 @@
           "format": "text"
         },
         "text_color": "#ff1717",
+        "material_refs": [
+          {
+            "material_id": "pointer"
+          }
+        ]
+      },
+      {
+        "id": "ProgramNameLabel",
+        "name": "Program name label",
+        "kind": "visual",
+        "visual_type": "text",
+        "parent": "Displays",
+        "transform": {
+          "position": [
+            -0.28556430446194236,
+            0.2621005586592179,
+            0.301
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "visible": true,
+        "locked": false,
+        "text": "PROGRAM NAME",
+        "font_family": "Arial",
+        "font_size": 0.014,
+        "size": [
+          0.15748031496062995,
+          0.016536312849162012
+        ],
         "material_refs": [
           {
             "material_id": "pointer"

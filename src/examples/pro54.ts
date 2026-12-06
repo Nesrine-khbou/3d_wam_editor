@@ -113,6 +113,15 @@ const instrumentWidth = 1.60;
 const instrumentHeight = 0.74;
 const keyboardLipWidth = 1.42;
 const performanceWheelOffsetX = 0.015;
+const controlPlaneTop = 8;
+const controlPlaneBottom = 202;
+const controlPlaneVerticalScale = 1.2;
+
+function controlPlaneY(y: number): number {
+    return y <= controlPlaneBottom
+        ? controlPlaneTop + (y - controlPlaneTop) * controlPlaneVerticalScale
+        : y;
+}
 
 function referencePosition(x: number, y: number): [number, number] {
     return [
@@ -315,7 +324,7 @@ function interactiveFilterSelector(
 ): void {
     const minimum = spec.minimum ?? 0;
     const maximum = spec.maximum ?? 1;
-    const [centerX, centerY] = referencePosition(49, 176);
+    const [centerX, centerY] = referencePosition(49, controlPlaneY(176));
     nodes.push({
         id: `${spec.id}_Control`,
         name: spec.label,
@@ -349,12 +358,12 @@ function interactiveFilterSelector(
     });
 
     for (const [index, [label, y, inactiveMaterial]] of ([
-        ["NEW AA", 168, "filter-lamp-new-aa-off"],
-        ["NEW", 181, "filter-lamp-new-off"],
-        ["OLD", 194, "filter-lamp-old-off"],
+        ["NEW AA", 172, "filter-lamp-new-aa-off"],
+        ["NEW", 182, "filter-lamp-new-off"],
+        ["OLD", 192, "filter-lamp-old-off"],
     ] as const).entries()) {
-        const [lampX, lampY] = referencePosition(25, y);
-        const [labelX, labelY] = referencePosition(54, y);
+        const [lampX, lampY] = referencePosition(25, controlPlaneY(y));
+        const [labelX, labelY] = referencePosition(54, controlPlaneY(y));
         primitive(
             `FilterVersion_Lamp_${index}`,
             `${label} filter-version lamp`,
@@ -372,9 +381,9 @@ function interactiveFilterSelector(
             `${spec.id}_Control`,
             label,
             [labelX - centerX, labelY - centerY, 0.005],
-            referenceSize(38, 8),
+            referenceSize(45, 10),
             undefined,
-            0.011,
+            0.014,
         );
     }
 }
@@ -385,7 +394,7 @@ function programDigitControl(
     x: number,
 ): void {
     const digitX = x + (x < 261 ? -5 : x > 261 ? 5 : 0);
-    const [positionX, positionY] = referencePosition(digitX, 173);
+    const [positionX, positionY] = referencePosition(digitX, controlPlaneY(176));
     interactiveEvent(id, `Program ${digit} digit`, `pro54:program-digit-${digit}`, "Displays",
         [positionX, positionY, 0.306], "rotary");
     primitive(`${id}_Frame`, `Program ${digit} display frame`, id, "rounded",
@@ -404,11 +413,12 @@ function programDigitControl(
 }
 
 function programButton(id: string, label: string, endpointId: string, x: number, behavior: SceneInteractionBehavior): void {
-    const [positionX, positionY] = referencePosition(x, 173);
+    const [positionX, positionY] = referencePosition(x, controlPlaneY(176));
     interactiveEvent(id, label, endpointId, "Displays", [positionX, positionY, 0.306], behavior);
     const isSelect = /^ProgramButton[1-8]$/.test(id);
-    const width = isSelect ? 0.030 : 0.029;
-    const height = isSelect ? 0.038 : 0.040;
+    const isProgrammerButton = id === "ProgrammerRecord" || id === "ProgrammerFile" || id === "ProgrammerBank";
+    const width = isSelect ? 0.030 : isProgrammerButton ? 0.027 : 0.029;
+    const height = isSelect ? 0.038 : isProgrammerButton ? 0.037 : 0.040;
     primitive(`${id}_SwitchBase`, `${label} button bezel`, id, "rounded",
         { width: width * 1.18, height: height * 1.12, depth: 0.013, radius: 0.004, segments: 4 },
         [0, 0, 0.001], "frame-black");
@@ -419,9 +429,10 @@ function programButton(id: string, label: string, endpointId: string, x: number,
         text(`${id}_Label`, `${label} label`, id, label.slice(-1),
             [0, 0, 0.019], [width * 0.82, height * 0.78], undefined, 0.022);
     } else {
+        const labelWidth = 0.038;
         const labelText = id === "ProgrammerRecord" ? "REC" : label.toUpperCase();
         text(`${id}_Label`, `${label} label`, id, labelText,
-            [0, -0.043, 0.019], [0.040, 0.024], undefined, 0.019);
+            [0, -0.043, 0.019], [labelWidth, 0.020], undefined, 0.016);
     }
 }
 
@@ -685,17 +696,17 @@ const controlPanelLabels: Record<string, string> = {
     LfoShapePulse: "PULSE",
     OscBFreq: "FREQ",
     OscBFreqFine: "FINE",
-    OscBShapeSaw: "SAW",
-    OscBShapeTri: "TRI",
-    OscBShapePulse: "PULSE",
+    OscBShapeSaw: "∿",
+    OscBShapeTri: "△",
+    OscBShapePulse: "▯",
     OscBPWAmount: "PW",
-    OscBSubOsc: "LOW FREQ",
+    OscBSubOsc: "LOFRQ",
     OscBKKeyboardTracking: "KBD",
     WheelModulationLfoNoise: "LFO NOISE",
-    WheelModulationFreqOscA: "FREQ A",
-    WheelModulationFreqOscB: "FREQ B",
+    WheelModulationFreqOscA: "FRQA",
+    WheelModulationFreqOscB: "B",
     WheelModulationPWA: "PWA",
-    WheelModulationPWB: "PWB",
+    WheelModulationPWB: "B",
     WheelModulationFilter: "FILT",
     Glide: "GLIDE",
     Unison: "UNISON",
@@ -729,11 +740,27 @@ const referencePanels = [
     { id: "Filter", label: "FILTER", left: 427, top: 8, width: 169, height: 145 },
     { id: "Delay", label: "DELAY EFFECT", left: 596, top: 8, width: 158, height: 145 },
     { id: "FilterVersion", label: "FILTER", left: 10, top: 154, width: 75, height: 48 },
-    { id: "Program", label: "PROGRAM", left: 166, top: 154, width: 278, height: 48 },
+    { id: "Program", label: "PROGRAMMER", left: 166, top: 154, width: 424, height: 48 },
     { id: "Master", label: "MASTER", left: 596, top: 154, width: 158, height: 48 },
-];
+].map(panel => {
+    const top = controlPlaneY(panel.top);
+    const bottom = controlPlaneY(panel.top + panel.height);
+    return { ...panel, top, height: bottom - top };
+});
 
 const drawnPanelLines = new Set<string>();
+const panelHorizontalGap = 8;
+const hasAdjacentPanel = (panel: typeof referencePanels[number], edge: "left" | "right"): boolean =>
+    referencePanels.some(other => {
+        if (other === panel) return false;
+        const verticalOverlap = Math.min(panel.top + panel.height, other.top + other.height)
+            > Math.max(panel.top, other.top);
+        const adjacent = edge === "left"
+            ? Math.abs(other.left + other.width - panel.left) <= 1
+            : Math.abs(panel.left + panel.width - other.left) <= 1;
+        return verticalOverlap && adjacent;
+    });
+
 function addPanelOutline(
     panel: { id: string; label: string; left: number; top: number; width: number; height: number },
     z = 0.301,
@@ -769,17 +796,24 @@ function addPanelOutline(
 }
 
 for (const panel of referencePanels) {
-    const [x, y] = referencePosition(panel.left + panel.width / 2, panel.top + panel.height / 2);
-    const [width, height] = referenceSize(panel.width, panel.height);
+    const leftInset = hasAdjacentPanel(panel, "left") ? panelHorizontalGap / 2 : 0;
+    const rightInset = hasAdjacentPanel(panel, "right") ? panelHorizontalGap / 2 : 0;
+    const spacedPanel = {
+        ...panel,
+        left: panel.left + leftInset,
+        width: panel.width - leftInset - rightInset,
+    };
+    const [x, y] = referencePosition(spacedPanel.left + spacedPanel.width / 2, spacedPanel.top + spacedPanel.height / 2);
+    const [width, height] = referenceSize(spacedPanel.width, spacedPanel.height);
     primitive(`Panel_${panel.id}`, `${panel.label} panel`, "Controls", "rounded",
         { width, height, depth: 0.008, radius: 0.003, segments: 3 },
         [x, y, 0.294], "panel-edge");
-    addPanelOutline(panel);
-    if (panel.label) {
-        const labelYpx = panel.top + 4;
-        const [labelX, labelY] = referencePosition(panel.left + panel.width / 2, labelYpx);
+    addPanelOutline(spacedPanel);
+    if (spacedPanel.label) {
+        const labelYpx = spacedPanel.top + 8;
+        const [labelX, labelY] = referencePosition(spacedPanel.left + spacedPanel.width / 2, labelYpx);
         text(`Label_${panel.id}`, `${panel.label} label`, "Controls", panel.label,
-            [labelX, labelY, 0.301], [Math.min(0.24, width * 0.78), 0.018]);
+            [labelX, labelY, 0.301], [Math.min(0.24, width * 0.78), 0.020]);
     }
 }
 
@@ -787,9 +821,20 @@ for (const [id, label, y] of [
     ["FilterEnvelope", "FILTER ENVELOPE", 63],
     ["AmplifierEnvelope", "AMPLIFIER ENVELOPE", 110],
 ] as const) {
-    const [x, labelY] = referencePosition(511, y);
+    const [x, labelY] = referencePosition(511, controlPlaneY(y));
     text(`Label_${id}`, `${label} label`, "Controls", label,
-        [x, labelY, 0.301], [0.22, 0.016]);
+        [x, labelY, 0.301], [0.23, 0.020]);
+}
+
+const oscillatorBShapeCenter = controlCenter("OscBShapeTri");
+const wheelDestinationCenter = controlCenter("WheelModulationFreqOscB");
+for (const [id, label, centerX, centerY, width] of [
+    ["OscillatorBShape", "SHAPE", 266.5, oscillatorBShapeCenter[1] + 15, 52],
+    ["WheelDestination", "DESTINATION", 101.5, wheelDestinationCenter[1] + 15, 72],
+] as const) {
+    const [x, y] = referencePosition(centerX, centerY);
+    text(`Label_${id}`, `${label} label`, "Controls", label,
+        [x, y, 0.301], referenceSize(width, 9), undefined, 0.014);
 }
 
 const wheelMountBounds = { id: "WheelControls", label: "Pitch and mod wheels", left: 8, top: 256, width: 76, height: 94 };
@@ -814,16 +859,16 @@ for (const [id, label, x] of [
         [labelX + performanceWheelOffsetX, labelY, 0.341], [0.048, 0.020], undefined, 0.016);
 }
 
-const [midiLampX, midiLampY] = referencePosition(727.5, 172.5);
+const [midiLampX, midiLampY] = referencePosition(727.5, controlPlaneY(172.5));
 primitive("MidiBlink_Housing", "MIDI activity lamp housing", "Controls", "cylinder",
     { diameter: 0.017, height: 0.004, tessellation: 24 },
     [midiLampX, midiLampY, 0.306], "midi-lamp-housing", [Math.PI / 2, 0, 0]);
 primitive("MidiBlink_Lens", "MIDI activity lamp", "Controls", "cylinder",
     { diameter: 0.008, height: 0.004, tessellation: 24 },
     [midiLampX, midiLampY, 0.310], "midi-lamp-off", [Math.PI / 2, 0, 0]);
-const [midiLabelX, midiLabelY] = referencePosition(727.5, 185);
+const [midiLabelX, midiLabelY] = referencePosition(727.5, controlPlaneY(185));
 text("MidiBlink_Label", "MIDI activity label", "Controls", "MIDI",
-    [midiLabelX, midiLabelY, 0.301], referenceSize(23, 6), undefined, 0.009);
+    [midiLabelX, midiLabelY, 0.301], referenceSize(23, 7), undefined, 0.0115);
 
 const allPanelControlSpecs = controlGroups.flatMap(layout => layout.specs);
 const panelControlRadii = new Map<string, number>();
@@ -834,8 +879,21 @@ if (Object.keys(controlPanelLabels).length !== allPanelControlSpecs.length
 
 function controlCenter(id: string): [number, number] {
     const [x, y] = referenceControlCenters[id];
-    return [x, y + (y === 35.5 ? -4 : y === 127 || y === 127.5 ? 4 : 0)];
+    const adjustedY = y
+        + (y === 35.5 ? -4 : y === 127 || y === 127.5 ? 4 : y === 173.5 ? 2 : 0);
+    return [x, controlPlaneY(adjustedY)];
 }
+
+const controlLabelsAbove = new Set([
+    "OscBShapeSaw",
+    "OscBShapeTri",
+    "OscBShapePulse",
+    "WheelModulationFreqOscA",
+    "WheelModulationFreqOscB",
+    "WheelModulationPWA",
+    "WheelModulationPWB",
+    "WheelModulationFilter",
+]);
 
 for (const spec of allPanelControlSpecs) {
     if (spec.id === "PitchBend" || spec.id === "ModWheel" || spec.id === "FilterVersion") continue;
@@ -857,12 +915,18 @@ for (const spec of allPanelControlSpecs) {
         : 24;
     const availableWidth = Math.max(12, Math.min(
         42,
-        Number.isFinite(nearestGap) ? nearestGap - 1 : 42,
-        panelInset * 2 - 2,
+        Number.isFinite(nearestGap) ? nearestGap - 4 : 42,
+        panelInset * 2 - 14,
     ));
-    const labelY = centerY + 16;
+    const isOscillatorBShape = spec.id.startsWith("OscBShape");
+    const labelY = controlLabelsAbove.has(spec.id)
+        ? centerY - (isOscillatorBShape ? 12 : 14)
+        : centerY + 15;
     const [labelX, labelWorldY] = referencePosition(centerX, labelY);
-    const [labelWidth, labelHeight] = referenceSize(availableWidth, 11);
+    const [labelWidth, labelHeight] = referenceSize(
+        isOscillatorBShape ? Math.min(10, availableWidth) : availableWidth,
+        isOscillatorBShape ? 6 : controlLabelsAbove.has(spec.id) ? 8 : 9,
+    );
     text(
         `ControlLabel_${spec.id}`,
         `${spec.label} label`,
@@ -871,7 +935,7 @@ for (const spec of allPanelControlSpecs) {
         [labelX, labelWorldY, 0.301],
         [labelWidth, labelHeight],
         undefined,
-        0.016,
+        0.014,
     );
 }
 
@@ -948,7 +1012,15 @@ for (let program = 1; program <= 8; program++) {
         "toggle",
     );
 }
-const [patchNameX, patchNameY] = referencePosition(517, 172.5);
+for (const [id, label, x, width] of [
+    ["ProgramNumberLabel", "PROGRAM", 261, 42],
+    ["ProgramSelectLabel", "PROGRAM SELECT", 362.5, 100],
+] as const) {
+    const [labelX, labelY] = referencePosition(x, controlPlaneY(194));
+    text(id, `${label} label`, "Displays", label,
+        [labelX, labelY, 0.301], referenceSize(width, 8), undefined, 0.014);
+}
+const [patchNameX, patchNameY] = referencePosition(517, controlPlaneY(175.5));
 primitive("ProgramNameFrame", "Program name screen frame", "Displays", "rounded",
     { width: 0.300, height: 0.050, depth: 0.008, radius: 0.003, segments: 3 },
     [patchNameX, patchNameY, 0.305], "frame-black");
@@ -959,6 +1031,17 @@ text("ProgramName", "Program name", "Displays", "PATCH",
     [patchNameX, patchNameY, 0.315], [0.268, 0.028],
     { source: "state", endpoint_id: "patchName", format: "text" }, 0.018,
     { font_family: "monospace", text_color: "#ff1717" });
+const [programNameLabelX, programNameLabelY] = referencePosition(517, controlPlaneY(194));
+text(
+    "ProgramNameLabel",
+    "Program name label",
+    "Displays",
+    "PROGRAM NAME",
+    [programNameLabelX, programNameLabelY, 0.301],
+    referenceSize(75, 8),
+    undefined,
+    0.014,
+);
 
 const allParameterSpecs = [
     ...polyMod,

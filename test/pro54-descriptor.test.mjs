@@ -85,13 +85,14 @@ test("Pro54 rotary and switch bindings use the correct endpoint ranges and behav
     assert.equal(byEndpoint.get("FilterVersion").interaction.binding.mapping.step, 0.5);
 });
 
-test("Pro54 3D controls mirror the native GUI positions for the front-facing model", () => {
+test("Pro54 3D controls preserve WAM positions with the control-plane vertical scale", () => {
     const controls = new Map(descriptor.scene.nodes
         .filter(node => node.kind === "interactive")
         .map(node => [node.interaction.binding.endpoint_id, node]));
+    const controlPlaneY = y => y <= 202 ? 8 + (y - 8) * 1.2 : y;
     const expectedPosition = (x, y, z = 0.306) => [
         (0.5 - x / 762) * 1.6,
-        0.74 - y / 358 * 0.74,
+        0.74 - controlPlaneY(y) / 358 * 0.74,
         z,
     ];
     const assertPosition = (id, x, y, z, offsetX = 0) => {
@@ -110,7 +111,7 @@ test("Pro54 3D controls mirror the native GUI positions for the front-facing mod
     assertPosition("FilterAttack", 444.5, 81.5);
     assertPosition("AmplifierAttack", 444.5, 131.5);
     assertPosition("ActiveVoices", 263, 131);
-    assertPosition("MasterTune", 619.5, 173.5);
+    assertPosition("MasterTune", 619.5, 175.5);
     assertPosition("PitchBend", 32, 293.5, 0.358, 0.015);
     assertPosition("ModWheel", 60, 293.5, 0.358, 0.015);
     assert.equal(controls.get("PitchBend").interaction.behavior, "slider");
@@ -176,9 +177,29 @@ test("Pro54 program screens and controls bind to stored program state", () => {
     assert.equal(controls.get("ProgrammerRecord").interaction.behavior, "toggle");
     assert.equal(controls.get("ProgrammerFile").interaction.behavior, "toggle");
     assert.equal(controls.get("ProgrammerBank").interaction.behavior, "toggle");
-    assert.equal(nodes.get("ProgrammerRecord_Label").text, "REC");
+    const programmerLabels = [
+        nodes.get("ProgrammerRecord_Label"),
+        nodes.get("ProgrammerFile_Label"),
+        nodes.get("ProgrammerBank_Label"),
+    ];
+    assert.deepEqual(programmerLabels.map(label => label.text), ["REC", "FILE", "BANK"]);
+    assert.equal(new Set(programmerLabels.map(label => label.font_size)).size, 1);
+    assert.equal(new Set(programmerLabels.map(label => label.size[0])).size, 1);
+    assert.equal(new Set(programmerLabels.map(label => label.size[1])).size, 1);
+    assert.ok(programmerLabels[0].font_size < 0.019, "Programmer button labels should be slightly smaller");
     assert.equal(nodes.get("ProgrammerFile_Label").text, "FILE");
     assert.equal(nodes.get("ProgrammerBank_Label").text, "BANK");
+    const programmerCaps = [
+        nodes.get("ProgrammerRecord_SwitchCap"),
+        nodes.get("ProgrammerFile_SwitchCap"),
+        nodes.get("ProgrammerBank_SwitchCap"),
+    ];
+    const programmerCapSizes = programmerCaps.map(cap =>
+        [cap.geometry.parameters.width, cap.geometry.parameters.height]);
+    assert.ok(programmerCapSizes.every(([width, height]) =>
+        width === programmerCapSizes[0][0] && height === programmerCapSizes[0][1]));
+    assert.ok(programmerCapSizes[0][0] < 0.029);
+    assert.ok(programmerCapSizes[0][1] < 0.040);
     assert.ok(descriptor.scene.materials.some(material => material.id === "record-button-on"));
     for (let program = 1; program <= 8; program++) {
         const control = controls.get(`ProgramButton${program}`);
@@ -194,6 +215,34 @@ test("Pro54 program screens and controls bind to stored program state", () => {
     assert.equal(nodes.get("ProgramName").text_color, "#ff1717");
     assert.ok(nodes.get("ProgramNameScreen").geometry.parameters.width >= 0.280);
     assert.ok(nodes.get("ProgramName").font_size >= 0.018);
+    const programNameLabel = nodes.get("ProgramNameLabel");
+    assert.equal(programNameLabel.text, "PROGRAM NAME");
+    assert.equal(programNameLabel.parent, "Displays");
+    const referenceY = worldY => (0.74 - worldY) / 0.74 * 358;
+    const screenBottom = referenceY(nodes.get("ProgramNameScreen").transform.position[1])
+        + nodes.get("ProgramNameScreen").geometry.parameters.height / 0.74 * 358 / 2;
+    const labelTop = referenceY(programNameLabel.transform.position[1])
+        - programNameLabel.size[1] / 0.74 * 358 / 2;
+    assert.ok(labelTop > screenBottom, "The Program Name caption should sit beneath its display");
+    assert.equal(nodes.get("Label_Program").text, "PROGRAMMER");
+    assert.equal(nodes.get("ProgramNumberLabel").text, "PROGRAM");
+    assert.equal(nodes.get("ProgramSelectLabel").text, "PROGRAM SELECT");
+    const numberScreen = nodes.get("ProgramDigitTens_Screen");
+    const numberCaption = nodes.get("ProgramNumberLabel");
+    const numberScreenBottom = referenceY(
+        nodes.get("ProgramDigitTens").transform.position[1] + numberScreen.transform.position[1],
+    )
+        + numberScreen.geometry.parameters.height / 0.74 * 358 / 2;
+    const numberCaptionTop = referenceY(numberCaption.transform.position[1])
+        - numberCaption.size[1] / 0.74 * 358 / 2;
+    assert.ok(numberCaptionTop > numberScreenBottom, "The PROGRAM caption should sit beneath the number display");
+    const programSelectCaption = nodes.get("ProgramSelectLabel");
+    const lastProgramButton = nodes.get("ProgramButton8");
+    const lastButtonBottom = referenceY(lastProgramButton.transform.position[1])
+        + 0.038 / 0.74 * 358 / 2;
+    const selectCaptionTop = referenceY(programSelectCaption.transform.position[1])
+        - programSelectCaption.size[1] / 0.74 * 358 / 2;
+    assert.ok(selectCaptionTop > lastButtonBottom, "The PROGRAM SELECT caption should sit below the eight switches");
 });
 
 test("Pro54 MIDI activity lamp matches its native placement and has active/off states", () => {
@@ -206,7 +255,7 @@ test("Pro54 MIDI activity lamp matches its native placement and has active/off s
         (0.5 - x / 762) * 1.6,
         0.74 - y / 358 * 0.74,
     ];
-    const [lampX, lampY] = nativePosition(727.5, 172.5);
+    const [lampX, lampY] = nativePosition(727.5, 8 + (172.5 - 8) * 1.2);
     assert.ok(lampHousing && lampLens && label);
     assert.ok(lampHousing.transform.position[0] < volume.transform.position[0]);
     assert.ok(Math.abs(lampLens.transform.position[0] - lampX) < 1e-9);
@@ -242,6 +291,84 @@ test("Pro54 panel labels, section outlines, and wheel housing are present", () =
     assert.ok(nodes.has("WheelControls_Plate"));
 });
 
+test("Pro54 section panels have horizontal breathing room and padded headings", () => {
+    const nodes = new Map(descriptor.scene.nodes.map(node => [node.id, node]));
+    const referenceX = worldX => (0.5 - worldX / 1.6) * 762;
+    const panelBounds = id => {
+        const panel = nodes.get(id);
+        const center = referenceX(panel.transform.position[0]);
+        const width = panel.geometry.parameters.width / 1.6 * 762;
+        return { left: center - width / 2, right: center + width / 2 };
+    };
+    const horizontalGap = (leftId, rightId) => panelBounds(rightId).left - panelBounds(leftId).right;
+
+    for (const [left, right] of [
+        ["Panel_PolyMod", "Panel_OscillatorA"],
+        ["Panel_OscillatorA", "Panel_Mixer"],
+        ["Panel_Mixer", "Panel_Filter"],
+        ["Panel_Filter", "Panel_Delay"],
+    ]) {
+        assert.ok(horizontalGap(left, right) >= 8 - 1e-6, `${left} and ${right} should be visibly separated`);
+    }
+
+    const panelTopY = panel => {
+        const center = (0.74 - panel.transform.position[1]) / 0.74 * 358;
+        const height = panel.geometry.parameters.height / 0.74 * 358;
+        return center - height / 2;
+    };
+    const labelY = (0.74 - nodes.get("Label_PolyMod").transform.position[1]) / 0.74 * 358;
+    assert.ok(Math.abs(labelY - panelTopY(nodes.get("Panel_PolyMod")) - 8) < 1e-9);
+
+    const bottomPanel = nodes.get("Panel_Program");
+    const bottomEdge = panelTopY(bottomPanel) + bottomPanel.geometry.parameters.height / 0.74 * 358;
+    const programButtonY = (0.74 - nodes.get("ProgrammerRecord").transform.position[1]) / 0.74 * 358;
+    const programPanelRight = referenceX(bottomPanel.transform.position[0])
+        + bottomPanel.geometry.parameters.width / 1.6 * 762 / 2;
+    const programName = nodes.get("ProgramNameScreen");
+    const programNameRight = referenceX(programName.transform.position[0])
+        + programName.geometry.parameters.width / 1.6 * 762 / 2;
+    assert.ok(Math.abs(bottomEdge - 240.8) < 1e-9);
+    assert.ok(Math.abs(programPanelRight - 590) < 1e-9);
+    assert.ok(programNameRight < programPanelRight, "The Program panel should enclose its name screen");
+    assert.ok(programButtonY < bottomEdge, "The lower-row controls should fit inside the compact panel");
+});
+
+test("Pro54 box titles clear their controls while using the lower panel space", () => {
+    const nodes = new Map(descriptor.scene.nodes.map(node => [node.id, node]));
+    const referenceY = worldY => (0.74 - worldY) / 0.74 * 358;
+    for (const [headingId, controlId] of [
+        ["Label_PolyMod", "PolyModFilterEnv_Control"],
+        ["Label_OscillatorA", "OscAFreq_Control"],
+        ["Label_Mixer", "MixerOscALevel_Control"],
+        ["Label_Filter", "FilterCutoff_Control"],
+        ["Label_Delay", "DelayTime_Control"],
+        ["Label_LFO", "LfoFrequency_Control"],
+        ["Label_OscillatorB", "OscBFreq_Control"],
+        ["Label_WheelModulation", "WheelModulationLfoNoise_Control"],
+        ["Label_Performance", "Glide_Control"],
+        ["Label_FilterEnvelope", "FilterAttack_Control"],
+        ["Label_AmplifierEnvelope", "AmplifierAttack_Control"],
+        ["Label_FilterVersion", "FilterVersion_Control"],
+        ["Label_Program", "ProgrammerRecord"],
+        ["Label_Master", "MasterTune_Control"],
+    ]) {
+        const headingY = referenceY(nodes.get(headingId).transform.position[1]);
+        const controlY = referenceY(nodes.get(controlId).transform.position[1]);
+        assert.ok(controlY - headingY >= 16.5, `${headingId} should have room above its controls`);
+    }
+
+    const mainPanel = nodes.get("Panel_Main");
+    const mainPanelBottom = referenceY(mainPanel.transform.position[1])
+        + mainPanel.geometry.parameters.height / 0.74 * 358 / 2;
+    const bottomPanels = ["Panel_FilterVersion", "Panel_Program", "Panel_Master"];
+    for (const id of bottomPanels) {
+        const panel = nodes.get(id);
+        const panelBottom = referenceY(panel.transform.position[1])
+            + panel.geometry.parameters.height / 0.74 * 358 / 2;
+        assert.ok(mainPanelBottom - panelBottom >= 3, `${id} should stay clear of the main panel edge`);
+    }
+});
+
 test("Pro54 control labels use the native GUI names for their endpoint roles", () => {
     const nodes = new Map(descriptor.scene.nodes.map(node => [node.id, node]));
     for (const [endpoint, expectedLabel] of [
@@ -252,23 +379,31 @@ test("Pro54 control labels use the native GUI names for their endpoint roles", (
         ["FilterInvertEnv", "INV"],
         ["DelayHiCut", "LO CUT"],
         ["DelayLoCut", "HI CUT"],
-        ["OscBSubOsc", "LOW FREQ"],
+        ["OscBSubOsc", "LOFRQ"],
         ["OscBKKeyboardTracking", "KBD"],
-        ["WheelModulationFreqOscA", "FREQ A"],
-        ["WheelModulationFreqOscB", "FREQ B"],
+        ["WheelModulationFreqOscA", "FRQA"],
+        ["WheelModulationFreqOscB", "B"],
+        ["WheelModulationPWB", "B"],
         ["Velocity", "VEL"],
         ["Repeat", "TRIG"],
         ["Drone", "HOLD"],
         ["TestTone", "A-440"],
+        ["OscBShapeSaw", "∿"],
+        ["OscBShapeTri", "△"],
+        ["OscBShapePulse", "▯"],
     ]) {
         const label = nodes.get(`ControlLabel_${endpoint}`);
         assert.equal(label.text, expectedLabel, `${endpoint} native label`);
-        assert.ok(label.font_size >= 0.014, `${endpoint} label should be enlarged`);
-        assert.ok(label.size[1] >= 0.018, `${endpoint} label should have room for the larger text`);
+        assert.ok(label.font_size >= 0.014, `${endpoint} label should remain readable`);
+        if (!endpoint.startsWith("OscBShape")) {
+            assert.ok(label.size[1] >= 0.016, `${endpoint} label should have room for the text`);
+        }
     }
+    assert.equal(nodes.get("Label_OscillatorBShape").text, "SHAPE");
+    assert.equal(nodes.get("Label_WheelDestination").text, "DESTINATION");
 });
 
-test("Pro54 control labels sit below the controls and the Program heading stays above its buttons", () => {
+test("Pro54 control labels clear their controls and the Program heading stays above its buttons", () => {
     const nodes = new Map(descriptor.scene.nodes.map(node => [node.id, node]));
     const controls = descriptor.scene.nodes.filter(node =>
         node.kind === "interactive" && node.interaction.binding?.endpoint_type === "parameter");
@@ -281,12 +416,54 @@ test("Pro54 control labels sit below the controls and the Program heading stays 
         assert.ok(label, `Missing readable label for ${endpoint}`);
         const labelY = referenceY(label.transform.position[1]);
         const controlY = referenceY(control.transform.position[1]);
-        assert.ok(labelY - controlY >= 15, `${endpoint} label overlaps its control`);
+        const isAbove = [
+            "OscBShapeSaw",
+            "OscBShapeTri",
+            "OscBShapePulse",
+            "WheelModulationFreqOscA",
+            "WheelModulationFreqOscB",
+            "WheelModulationPWA",
+            "WheelModulationPWB",
+            "WheelModulationFilter",
+        ].includes(endpoint);
+        assert.ok(
+            isAbove ? controlY - labelY >= 12 : labelY - controlY >= 15,
+            `${endpoint} label overlaps its control`,
+        );
+        if (endpoint !== "PitchBend" && endpoint !== "ModWheel") {
+            assert.equal(label.font_size, 0.014, `${endpoint} should use the compact control-label scale`);
+        }
     }
+    const cutoff = nodes.get("ControlLabel_FilterCutoff");
+    const filterHeading = nodes.get("Label_Filter");
+    const filterEnvelopeHeading = nodes.get("Label_FilterEnvelope");
+    const renderedFontSize = node => Math.min(node.font_size ?? node.size[1] * 0.7, node.size[1] * 0.8);
+    assert.ok(renderedFontSize(cutoff) < renderedFontSize(filterHeading));
+    assert.ok(renderedFontSize(cutoff) < renderedFontSize(filterEnvelopeHeading));
+    const amplifierRelease = nodes.get("ControlLabel_AmplifierRelease");
+    const filterPanel = nodes.get("Panel_Filter");
+    const referenceHeight = node => node.size[1] / 0.74 * 358;
+    const filterBottom = referenceY(filterPanel.transform.position[1])
+        + filterPanel.geometry.parameters.height / 0.74 * 358 / 2;
+    const amplifierReleaseBottom = referenceY(amplifierRelease.transform.position[1])
+        + referenceHeight(amplifierRelease) / 2;
+    assert.ok(filterBottom - amplifierReleaseBottom >= 2, "Control labels should clear the panel border");
     assert.deepEqual(
         ["NEW_AA", "NEW", "OLD"].map(label => nodes.get(`FilterVersion_Label_${label}`).text),
         ["NEW AA", "NEW", "OLD"],
     );
+    const newAaLabel = nodes.get("FilterVersion_Label_NEW_AA");
+    assert.ok(newAaLabel.font_size > 0.012);
+    assert.ok(newAaLabel.size[1] > cutoff.size[1], "Filter-version labels should be more readable than compact knob labels");
+    const filterVersionLabelY = label => referenceY(label.transform.position[1]);
+    const filterVersionLabelGaps = [
+        Math.abs(filterVersionLabelY(nodes.get("FilterVersion_Label_NEW_AA"))
+            - filterVersionLabelY(nodes.get("FilterVersion_Label_NEW"))),
+        Math.abs(filterVersionLabelY(nodes.get("FilterVersion_Label_NEW"))
+            - filterVersionLabelY(nodes.get("FilterVersion_Label_OLD"))),
+    ];
+    assert.ok(filterVersionLabelGaps.every(gap => gap <= 12.1),
+        "Filter-version options should read as one compact group");
 
     const programHeadingY = referenceY(nodes.get("Label_Program").transform.position[1]);
     const programButtonY = referenceY(nodes.get("ProgrammerRecord").transform.position[1]);
