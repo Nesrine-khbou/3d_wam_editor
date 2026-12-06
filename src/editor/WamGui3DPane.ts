@@ -250,31 +250,39 @@ export class WamGui3DPane implements IContentRenderer{
     }
 
     fitScene(): void {
-        if (this.sceneNodes.size === 0) {
+        const meshes = [...this.primitiveMeshes.values(), ...this.visualMeshes.values()]
+            .filter(mesh => mesh.isEnabled())
+        if (meshes.length === 0 && this.sceneNodes.size === 0) {
             this.camera.setTarget(Vector3.Zero())
             this.camera.radius = 1.7
             return
         }
-        const points = [...this.sceneNodes.values()].map(node => node.getAbsolutePosition())
-        const bounds = [...this.primitiveMeshes.values()].map(mesh => {
+        const bounds = meshes.map(mesh => {
             mesh.computeWorldMatrix(true)
             const box = mesh.getBoundingInfo().boundingBox
             return { min: box.minimumWorld, max: box.maximumWorld }
         })
-        const min = bounds.length > 0
-            ? bounds.reduce((result, box) => Vector3.Minimize(result, box.min), points[0].clone())
-            : points[0].clone()
-        const max = bounds.length > 0
-            ? bounds.reduce((result, box) => Vector3.Maximize(result, box.max), points[0].clone())
-            : points[0].clone()
-        for (const point of points) {
-            min.copyFrom(Vector3.Minimize(min, point))
-            max.copyFrom(Vector3.Maximize(max, point))
-        }
+        const points = bounds.length > 0
+            ? []
+            : [...this.sceneNodes.values()].map(node => node.getAbsolutePosition())
+        const allPoints = bounds.flatMap(box => [box.min, box.max]).concat(points)
+        const min = allPoints.reduce((result, point) => Vector3.Minimize(result, point), allPoints[0].clone())
+        const max = allPoints.reduce((result, point) => Vector3.Maximize(result, point), allPoints[0].clone())
         const center = min.add(max).scale(0.5)
-        const radius = Math.max(Vector3.Distance(min, max) * 1.5, 1.7)
+        const boundingRadius = Vector3.Distance(min, max) / 2
+        const aspectRatio = this.engine.getAspectRatio(this.camera)
+        const verticalFov = this.camera.fov
+        const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * aspectRatio)
+        const limitingFov = Math.min(verticalFov, horizontalFov)
+        const idealRadius = boundingRadius > 0
+            ? boundingRadius / Math.sin(limitingFov / 2) * 1.15
+            : 0.5
+        const maxRadius = this.camera.upperRadiusLimit ?? 20
+        if (idealRadius > maxRadius) {
+            this.camera.upperRadiusLimit = idealRadius
+        }
         this.camera.setTarget(center)
-        this.camera.radius = Math.min(this.camera.upperRadiusLimit ?? 20, Math.max(this.camera.lowerRadiusLimit ?? 0.25, radius))
+        this.camera.radius = Math.max(this.camera.lowerRadiusLimit ?? 0.25, idealRadius)
     }
 
     zoomIn(): void {

@@ -562,6 +562,18 @@ h3{
     background: #1b263b;
 }
 
+.design-workspace__preview:fullscreen{
+    width: 100vw;
+    height: 100vh;
+    box-sizing: border-box;
+    background: #1b263b;
+}
+
+.design-workspace__preview:fullscreen .design-workspace__3d-viewport{
+    overflow: hidden;
+    scrollbar-gutter: auto;
+}
+
 .load-save{
     box-sizing: border-box;
     align-items: stretch;

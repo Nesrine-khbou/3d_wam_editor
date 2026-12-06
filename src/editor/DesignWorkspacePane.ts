@@ -46,12 +46,15 @@ export class DesignWorkspacePane implements IContentRenderer {
     </button>` as HTMLButtonElement
     private readonly previewZoomReset = html.a`<button type="button" aria-label="Reset 3D preview zoom">Reset</button>` as HTMLButtonElement
     private readonly previewZoomLabel = html.a`<output aria-label="3D preview canvas size">100%</output>`
+    private readonly previewFullscreenButton = html.a`<button type="button" aria-label="Enter 3D fullscreen">3D fullscreen</button>` as HTMLButtonElement
     private panelApi: DockviewPanelApi | null = null
     private split = 0.5
     private editorZoom = 1
     private previewZoom = 1
     private removeResizeObserver: (() => void) | null = null
     private dragging = false
+    private previewIsFullscreen = false
+    private previewFullscreenZoom: number | null = null
     private readonly zoomPreviewOut = (): void => this.setPreviewZoom(this.previewZoom - WORKSPACE_ZOOM_STEP)
     private readonly zoomPreviewIn = (): void => this.setPreviewZoom(this.previewZoom + WORKSPACE_ZOOM_STEP)
     private readonly resetPreviewZoom = (): void => {
@@ -80,6 +83,7 @@ export class DesignWorkspacePane implements IContentRenderer {
             this.previewZoomLabel,
             this.previewZoomIn,
             this.previewZoomReset,
+            this.previewFullscreenButton,
         )
         this.toolbar.append(this.gridControls, this.maximizeButton)
         this.element.append(this.toolbar, this.content)
@@ -99,6 +103,8 @@ export class DesignWorkspacePane implements IContentRenderer {
         this.setEditorZoom(1)
 
         this.maximizeButton.addEventListener("click", this.toggleMaximized)
+        this.previewFullscreenButton.addEventListener("click", this.togglePreviewFullscreen)
+        document.addEventListener("fullscreenchange", this.onFullscreenChange)
         this.editorZoomOut.addEventListener("click", this.zoomEditorOut)
         this.editorZoomIn.addEventListener("click", this.zoomEditorIn)
         this.editorZoomReset.addEventListener("click", this.resetEditorZoom)
@@ -286,6 +292,40 @@ export class DesignWorkspacePane implements IContentRenderer {
         requestAnimationFrame(() => this.preview.engine.resize())
     }
 
+    private togglePreviewFullscreen = async (): Promise<void> => {
+        try {
+            if(document.fullscreenElement === this.previewRegion) {
+                await document.exitFullscreen()
+                return
+            }
+            this.previewFullscreenZoom = this.previewZoom
+            this.setPreviewZoom(1)
+            await this.previewRegion.requestFullscreen()
+        } catch(error) {
+            if(this.previewFullscreenZoom !== null) {
+                this.setPreviewZoom(this.previewFullscreenZoom)
+                this.previewFullscreenZoom = null
+            }
+            console.error("Unable to toggle 3D fullscreen", error)
+        }
+    }
+
+    private onFullscreenChange = (): void => {
+        const isFullscreen = document.fullscreenElement === this.previewRegion
+        if(this.previewIsFullscreen && !isFullscreen && this.previewFullscreenZoom !== null) {
+            this.setPreviewZoom(this.previewFullscreenZoom)
+            this.previewFullscreenZoom = null
+        }
+        this.previewIsFullscreen = isFullscreen
+        this.previewFullscreenButton.textContent = isFullscreen ? "Exit 3D fullscreen" : "3D fullscreen"
+        this.previewFullscreenButton.setAttribute("aria-label", isFullscreen ? "Exit 3D fullscreen" : "Enter 3D fullscreen")
+        this.previewFullscreenButton.setAttribute("aria-pressed", isFullscreen.toString())
+        requestAnimationFrame(() => {
+            this.preview.engine.resize()
+            if(isFullscreen) this.preview.fitScene()
+        })
+    }
+
     private updateMaximizeLabel(): void {
         const maximized = this.panelApi?.isMaximized() ?? false
         this.maximizeButton.textContent = maximized ? "Restore workspace" : "Maximize workspace"
@@ -296,6 +336,8 @@ export class DesignWorkspacePane implements IContentRenderer {
         this.removeResizeObserver?.()
         this.removeResizeObserver = null
         this.maximizeButton.removeEventListener("click", this.toggleMaximized)
+        this.previewFullscreenButton.removeEventListener("click", this.togglePreviewFullscreen)
+        document.removeEventListener("fullscreenchange", this.onFullscreenChange)
         this.editorZoomOut.removeEventListener("click", this.zoomEditorOut)
         this.editorZoomIn.removeEventListener("click", this.zoomEditorIn)
         this.editorZoomReset.removeEventListener("click", this.resetEditorZoom)
