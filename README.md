@@ -23,7 +23,12 @@ demo](https://drive.google.com/file/d/1iylFxQclg1LifJrJ9BDWh8Jdmqlrd1jM/view?usp
 Run the app locally and open `http://localhost:5172/synth.html` to use the
 Pro54 synth without the editor panels. Its 3D controls and keyboard are
 connected to the Pro54 audio module. Click or tap the page once to allow
-your browser to start audio.
+your browser to start audio. Select the headset icon in the bottom-right
+corner to enter or exit VR. With a compatible headset and secure origin,
+it starts an immersive WebXR session. Without a headset, it opens Babylon's
+full-screen desktop VR view with one 3D image. Use `WASD` (or `ZQSD`) to
+move, hold `Shift` and drag to look around, and click the synth controls as
+usual. Press `Esc` or click the headset icon to exit.
 
 GitHub Pages is static hosting for a repository. This project has a workflow
 that builds the pages and publishes the synth viewer as the site homepage;

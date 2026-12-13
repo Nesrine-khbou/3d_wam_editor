@@ -1,17 +1,37 @@
 import { initializeWamHost } from "@webaudiomodules/sdk";
 import { WebAudioModule } from "@webaudiomodules/api";
+import { FreeCamera, Vector3 } from "@babylonjs/core";
+import { WebXRState } from "@babylonjs/core/XR/webXRTypes";
+import type { Observer } from "@babylonjs/core/Misc/observable";
+import type { Scene } from "@babylonjs/core/scene";
 import { createWamSceneAdapter, readWamParameterMetadata } from "./scene/WamSceneAdapter.ts";
 import { Pro54Example } from "./examples/pro54.ts";
 import { WamGui3DPane } from "./editor/WamGui3DPane.ts";
 import type { WamGuiSceneDocument } from "./descriptor/WamGuiScene.ts";
+import type { WebXRDefaultExperience } from "@babylonjs/core/XR/webXRDefaultExperience";
 
-function getViewerElements(): { sceneHost: HTMLDivElement; status: HTMLParagraphElement } {
+function getViewerElements(): {
+    sceneHost: HTMLDivElement;
+    status: HTMLParagraphElement;
+    hint: HTMLParagraphElement;
+    vrButton: HTMLButtonElement;
+    vrStatus: HTMLSpanElement;
+} {
     const sceneHost = document.getElementById("synth-scene");
     const status = document.getElementById("synth-status");
-    if (!(sceneHost instanceof HTMLDivElement) || !(status instanceof HTMLParagraphElement)) {
-        throw new Error("The synth viewer page is missing its scene or status element");
+    const hint = document.getElementById("synth-hint");
+    const vrButton = document.getElementById("vr-button");
+    const vrStatus = document.getElementById("vr-status");
+    if (
+        !(sceneHost instanceof HTMLDivElement)
+        || !(status instanceof HTMLParagraphElement)
+        || !(hint instanceof HTMLParagraphElement)
+        || !(vrButton instanceof HTMLButtonElement)
+        || !(vrStatus instanceof HTMLSpanElement)
+    ) {
+        throw new Error("The synth viewer page is missing a required viewer element");
     }
-    return { sceneHost, status };
+    return { sceneHost, status, hint, vrButton, vrStatus };
 }
 
 function getSceneDocument(): WamGuiSceneDocument {
@@ -20,12 +40,27 @@ function getSceneDocument(): WamGuiSceneDocument {
     return sceneDocument;
 }
 
-const { sceneHost, status } = getViewerElements();
+const { sceneHost, status, hint, vrButton, vrStatus } = getViewerElements();
 const sceneDocument = getSceneDocument();
 
 let audioContext: AudioContext | undefined;
 let wamInstance: WebAudioModule | undefined;
 let sceneView: WamGui3DPane | undefined;
+let xrExperience: WebXRDefaultExperience | undefined;
+let desktopVRCamera: FreeCamera | undefined;
+let desktopVRCanvas: HTMLCanvasElement | undefined;
+let movementObserver: Observer<Scene> | undefined;
+let xrSupported = false;
+let desktopVRActive = false;
+const movementKeys = new Set<string>();
+let lookPointerId: number | undefined;
+let lastLookX = 0;
+let lastLookY = 0;
+
+const movementKeyCodes = new Set([
+    "KeyW", "KeyA", "KeyS", "KeyD",
+    "KeyZ", "KeyQ",
+]);
 
 const resumeAudio = (): void => {
     if (!audioContext || audioContext.state !== "suspended") return;
@@ -40,6 +75,11 @@ const resumeAudio = (): void => {
 const disposeViewer = (): void => {
     document.removeEventListener("pointerdown", resumeAudio, true);
     document.removeEventListener("keydown", resumeAudio, true);
+    document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    vrButton.removeEventListener("click", toggleVR);
+    if (desktopVRActive) setDesktopVR(false);
+    xrExperience?.dispose();
+    xrExperience = undefined;
     if (sceneView) {
         sceneView.dispose();
         sceneView.scene.dispose();
@@ -59,6 +99,228 @@ const disposeViewer = (): void => {
 
 window.addEventListener("pagehide", disposeViewer, { once: true });
 
+function updateVRButton(state: WebXRState): void {
+    const active = state === WebXRState.IN_XR || desktopVRActive;
+    vrButton.setAttribute("aria-pressed", String(active));
+    vrButton.setAttribute("aria-label", active ? "Exit VR mode" : "Enter VR mode");
+    vrButton.title = desktopVRActive
+        ? "Exit desktop VR mode"
+        : xrSupported
+            ? active ? "Exit VR mode" : "Enter VR mode"
+            : "Enter desktop VR mode (no headset required)";
+    vrButton.classList.toggle("is-active", active);
+    vrButton.disabled = state === WebXRState.ENTERING_XR
+        || state === WebXRState.EXITING_XR;
+}
+
+function moveDesktopCamera(): void {
+    const camera = desktopVRCamera;
+    const viewer = sceneView;
+    if (!camera || !viewer || movementKeys.size === 0) return;
+
+    const forward = camera.getDirection(new Vector3(0, 0, 1));
+    const right = camera.getDirection(new Vector3(1, 0, 0));
+    forward.y = 0;
+    right.y = 0;
+    forward.normalize();
+    right.normalize();
+
+    const movement = Vector3.Zero();
+    if (movementKeys.has("KeyW") || movementKeys.has("KeyZ")) movement.addInPlace(forward);
+    if (movementKeys.has("KeyS")) movement.subtractInPlace(forward);
+    if (movementKeys.has("KeyD")) movement.addInPlace(right);
+    if (movementKeys.has("KeyA") || movementKeys.has("KeyQ")) movement.subtractInPlace(right);
+    if (movement.lengthSquared() > 0) {
+        movement.normalize().scaleInPlace(viewer.engine.getDeltaTime() * 0.00065);
+        const nextPosition = camera.position.add(movement);
+        const distanceFromSynth = Vector3.Distance(nextPosition, viewer.camera.target);
+        if (distanceFromSynth >= 0.9 && distanceFromSynth <= 6) {
+            camera.position.copyFrom(nextPosition);
+        }
+    }
+}
+
+function onDesktopVRKeyDown(event: KeyboardEvent): void {
+    if (desktopVRActive && event.key === "Escape") {
+        event.preventDefault();
+        toggleVR();
+        return;
+    }
+    if (!desktopVRActive || !movementKeyCodes.has(event.code)) return;
+    movementKeys.add(event.code);
+    event.preventDefault();
+}
+
+function onDesktopVRKeyUp(event: KeyboardEvent): void {
+    movementKeys.delete(event.code);
+}
+
+function onDesktopVRBlur(): void {
+    movementKeys.clear();
+}
+
+function onDesktopVRPointerDown(event: PointerEvent): void {
+    if (!desktopVRActive || !event.shiftKey || !desktopVRCanvas || !desktopVRCamera) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    lookPointerId = event.pointerId;
+    lastLookX = event.clientX;
+    lastLookY = event.clientY;
+    desktopVRCanvas.setPointerCapture(event.pointerId);
+}
+
+function onDesktopVRPointerMove(event: PointerEvent): void {
+    if (lookPointerId !== event.pointerId || !desktopVRCamera) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    desktopVRCamera.rotation.y += (event.clientX - lastLookX) * 0.003;
+    desktopVRCamera.rotation.x = Math.max(
+        -Math.PI / 2 + 0.05,
+        Math.min(Math.PI / 2 - 0.05, desktopVRCamera.rotation.x + (event.clientY - lastLookY) * 0.003),
+    );
+    lastLookX = event.clientX;
+    lastLookY = event.clientY;
+}
+
+function onDesktopVRPointerEnd(event: PointerEvent): void {
+    if (lookPointerId !== event.pointerId) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (desktopVRCanvas?.hasPointerCapture(event.pointerId)) {
+        desktopVRCanvas.releasePointerCapture(event.pointerId);
+    }
+    lookPointerId = undefined;
+}
+
+function setDesktopVR(enabled: boolean): void {
+    const viewer = sceneView;
+    if (!viewer || desktopVRActive === enabled) return;
+
+    if (enabled) {
+        const camera = new FreeCamera("desktop-vr-camera", viewer.camera.position.clone(), viewer.scene);
+        camera.minZ = viewer.camera.minZ;
+        camera.fov = viewer.camera.fov;
+        camera.setTarget(viewer.camera.target.clone());
+        viewer.camera.detachControl();
+        viewer.scene.activeCamera = camera;
+        desktopVRCamera = camera;
+        desktopVRCanvas = viewer.element.querySelector("canvas") ?? undefined;
+        desktopVRActive = true;
+        movementObserver = viewer.scene.onBeforeRenderObservable.add(moveDesktopCamera);
+        document.addEventListener("keydown", onDesktopVRKeyDown);
+        document.addEventListener("keyup", onDesktopVRKeyUp);
+        window.addEventListener("blur", onDesktopVRBlur);
+        desktopVRCanvas?.addEventListener("pointerdown", onDesktopVRPointerDown, true);
+        desktopVRCanvas?.addEventListener("pointermove", onDesktopVRPointerMove, true);
+        desktopVRCanvas?.addEventListener("pointerup", onDesktopVRPointerEnd, true);
+        desktopVRCanvas?.addEventListener("pointercancel", onDesktopVRPointerEnd, true);
+        hint.textContent = "Desktop VR · WASD/ZQSD to move · Shift + drag to look · click controls";
+    } else {
+        desktopVRActive = false;
+        movementKeys.clear();
+        lookPointerId = undefined;
+        document.removeEventListener("keydown", onDesktopVRKeyDown);
+        document.removeEventListener("keyup", onDesktopVRKeyUp);
+        window.removeEventListener("blur", onDesktopVRBlur);
+        desktopVRCanvas?.removeEventListener("pointerdown", onDesktopVRPointerDown, true);
+        desktopVRCanvas?.removeEventListener("pointermove", onDesktopVRPointerMove, true);
+        desktopVRCanvas?.removeEventListener("pointerup", onDesktopVRPointerEnd, true);
+        desktopVRCanvas?.removeEventListener("pointercancel", onDesktopVRPointerEnd, true);
+        if (movementObserver) viewer.scene.onBeforeRenderObservable.remove(movementObserver);
+        movementObserver = undefined;
+        desktopVRCamera?.dispose();
+        desktopVRCamera = undefined;
+        desktopVRCanvas = undefined;
+        viewer.scene.activeCamera = viewer.camera;
+        viewer.camera.attachControl(false, false, 2);
+        hint.textContent = "Drag to orbit · Scroll to zoom";
+    }
+    updateVRButton(xrExperience?.baseExperience.state ?? WebXRState.NOT_IN_XR);
+}
+
+function handleFullscreenChange(): void {
+    if (desktopVRActive && !document.fullscreenElement) setDesktopVR(false);
+}
+
+async function enterDesktopVR(): Promise<void> {
+    try {
+        await document.documentElement.requestFullscreen();
+        setDesktopVR(true);
+        status.hidden = true;
+    } catch (error) {
+        console.warn("Unable to enter full-screen desktop VR mode", error);
+        status.hidden = false;
+        status.dataset.state = "error";
+        status.textContent = "The browser could not enter full screen. Allow full-screen access and try again.";
+    }
+}
+
+async function prepareVR(viewer: WamGui3DPane): Promise<void> {
+    try {
+        document.addEventListener("fullscreenchange", handleFullscreenChange);
+        vrStatus.textContent = "No headset detected. The button opens a full-screen desktop VR view.";
+        updateVRButton(WebXRState.NOT_IN_XR);
+
+        const experience = await viewer.scene.createDefaultXRExperienceAsync({
+            disableDefaultUI: true,
+            disableTeleportation: true,
+        });
+        xrExperience = experience;
+        experience.baseExperience.onStateChangedObservable.add(updateVRButton);
+        xrSupported = await experience.baseExperience.sessionManager.isSessionSupportedAsync("immersive-vr");
+        if (!xrSupported) {
+            experience.dispose();
+            xrExperience = undefined;
+            vrButton.disabled = false;
+            hint.textContent = "Drag to orbit · Scroll to zoom · click the headset icon for desktop VR";
+            updateVRButton(WebXRState.NOT_IN_XR);
+            return;
+        }
+        updateVRButton(experience.baseExperience.state);
+    } catch (error) {
+        console.warn("Immersive WebXR is unavailable; desktop VR mode remains available", error);
+        xrSupported = false;
+        xrExperience?.dispose();
+        xrExperience = undefined;
+        vrButton.disabled = false;
+        vrStatus.textContent = "Immersive VR is unavailable. The button opens a full-screen desktop VR view.";
+        hint.textContent = "Drag to orbit · Scroll to zoom · click the headset icon for desktop VR";
+        updateVRButton(WebXRState.NOT_IN_XR);
+    }
+}
+
+function toggleVR(): void {
+    const experience = xrExperience;
+    if (desktopVRActive) {
+        setDesktopVR(false);
+        if (document.fullscreenElement) {
+            void document.exitFullscreen().catch(error => {
+                console.error("Unable to exit full-screen desktop VR mode", error);
+            });
+        }
+        return;
+    }
+    if (!experience || !xrSupported) {
+        void enterDesktopVR();
+        return;
+    }
+
+    const operation = experience.baseExperience.state === WebXRState.IN_XR
+        ? experience.baseExperience.exitXRAsync()
+        : experience.baseExperience.enterXRAsync(
+            "immersive-vr",
+            "local-floor",
+            experience.renderTarget,
+        );
+    void operation.catch(error => {
+        console.warn("Unable to start an immersive headset session; entering desktop VR mode", error);
+        void enterDesktopVR();
+        updateVRButton(experience.baseExperience.state);
+    });
+}
+
+vrButton.addEventListener("click", toggleVR);
+
 async function showSynth(): Promise<void> {
     try {
         const viewer = new WamGui3DPane();
@@ -75,6 +337,7 @@ async function showSynth(): Promise<void> {
         viewer.fitScene();
         viewer.camera.radius = 1.8;
         viewer.startRenderLoop();
+        const vrReady = prepareVR(viewer);
 
         status.textContent = "Loading Pro54 audio engine…";
         const context = new AudioContext();
@@ -91,6 +354,7 @@ async function showSynth(): Promise<void> {
         const adapter = createWamSceneAdapter(instance.audioNode);
         const parameters = await readWamParameterMetadata(instance.audioNode);
         viewer.setSceneComponentAdapter(adapter, parameters);
+        await vrReady;
         status.hidden = true;
     } catch (error) {
         console.error("Unable to load the Pro54 synth", error);
