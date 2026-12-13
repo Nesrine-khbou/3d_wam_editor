@@ -18,6 +18,20 @@ demo](https://drive.google.com/file/d/1iylFxQclg1LifJrJ9BDWh8Jdmqlrd1jM/view?usp
 
 ## Getting Started
 
+### View only the 3D synth
+
+Run the app locally and open `http://localhost:5172/synth.html` to use the
+Pro54 synth without the editor panels. Its 3D controls and keyboard are
+connected to the Pro54 audio module. Click or tap the page once to allow
+your browser to start audio.
+
+GitHub Pages is static hosting for a repository. This project has a workflow
+that builds the pages and publishes the synth viewer as the site homepage;
+the editor is also published at `/editor.html`. To test the hosted site,
+push to `main` after enabling **Settings → Pages → Build and deployment →
+GitHub Actions**. The workflow run and resulting site URL appear under the
+repository's **Actions** tab.
+
 ### Run the editor
 
 Make sure Node.js and npm are installed, then run:

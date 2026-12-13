@@ -1,0 +1,67 @@
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: #11100f;
+}
+
+.synth-viewer {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-width: 320px;
+    min-height: 240px;
+}
+
+#synth-scene,
+#synth-scene > .center_pane {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+}
+
+#synth-scene canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    outline: none;
+    touch-action: none;
+}
+
+.synth-status,
+.synth-hint {
+    position: absolute;
+    left: 50%;
+    margin: 0;
+    padding: 0.65rem 0.9rem;
+    transform: translateX(-50%);
+    border: 1px solid rgb(255 255 255 / 12%);
+    border-radius: 0.5rem;
+    background: rgb(17 16 15 / 82%);
+    color: #eee9df;
+    font: 0.875rem/1.4 system-ui, sans-serif;
+    pointer-events: none;
+}
+
+.synth-status {
+    top: 1rem;
+}
+
+.synth-status[data-state="error"] {
+    max-width: min(36rem, calc(100vw - 2rem));
+    color: #ffd1c9;
+}
+
+.synth-hint {
+    bottom: 1rem;
+    color: #c9c1b4;
+}
