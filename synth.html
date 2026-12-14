@@ -11,6 +11,10 @@
 <body>
     <main class="synth-viewer" aria-label="3D synthesizer viewer">
         <div id="synth-scene"></div>
+        <div id="vr-aim" class="vr-aim" aria-hidden="true" hidden>
+            <span class="vr-aim-reticle"></span>
+            <span id="vr-aim-label" class="vr-aim-label"></span>
+        </div>
         <p id="synth-status" class="synth-status" role="status">Loading Pro54 synth…</p>
         <p id="synth-hint" class="synth-hint">Drag to orbit · Scroll to zoom</p>
         <button id="vr-button" class="vr-button" type="button" aria-label="Enter VR mode" aria-pressed="false" title="Enter VR mode" disabled>

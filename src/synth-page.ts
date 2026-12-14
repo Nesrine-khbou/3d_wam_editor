@@ -12,18 +12,24 @@ import type { WebXRDefaultExperience } from "@babylonjs/core/XR/webXRDefaultExpe
 
 function getViewerElements(): {
     sceneHost: HTMLDivElement;
+    aim: HTMLDivElement;
+    aimLabel: HTMLSpanElement;
     status: HTMLParagraphElement;
     hint: HTMLParagraphElement;
     vrButton: HTMLButtonElement;
     vrStatus: HTMLSpanElement;
 } {
     const sceneHost = document.getElementById("synth-scene");
+    const aim = document.getElementById("vr-aim");
+    const aimLabel = document.getElementById("vr-aim-label");
     const status = document.getElementById("synth-status");
     const hint = document.getElementById("synth-hint");
     const vrButton = document.getElementById("vr-button");
     const vrStatus = document.getElementById("vr-status");
     if (
         !(sceneHost instanceof HTMLDivElement)
+        || !(aim instanceof HTMLDivElement)
+        || !(aimLabel instanceof HTMLSpanElement)
         || !(status instanceof HTMLParagraphElement)
         || !(hint instanceof HTMLParagraphElement)
         || !(vrButton instanceof HTMLButtonElement)
@@ -31,7 +37,7 @@ function getViewerElements(): {
     ) {
         throw new Error("The synth viewer page is missing a required viewer element");
     }
-    return { sceneHost, status, hint, vrButton, vrStatus };
+    return { sceneHost, aim, aimLabel, status, hint, vrButton, vrStatus };
 }
 
 function getSceneDocument(): WamGuiSceneDocument {
@@ -40,7 +46,7 @@ function getSceneDocument(): WamGuiSceneDocument {
     return sceneDocument;
 }
 
-const { sceneHost, status, hint, vrButton, vrStatus } = getViewerElements();
+const { sceneHost, aim, aimLabel, status, hint, vrButton, vrStatus } = getViewerElements();
 const sceneDocument = getSceneDocument();
 
 let audioContext: AudioContext | undefined;
@@ -159,7 +165,35 @@ function onDesktopVRBlur(): void {
     movementKeys.clear();
 }
 
+function updateAimTarget(clientX: number, clientY: number): void {
+    const viewer = sceneView;
+    const canvas = desktopVRCanvas;
+    if (!viewer || !canvas) return;
+    const bounds = canvas.getBoundingClientRect();
+    const pick = viewer.scene.pick(
+        (clientX - bounds.left) * canvas.width / bounds.width,
+        (clientY - bounds.top) * canvas.height / bounds.height,
+    );
+    const mesh = pick?.hit ? pick.pickedMesh : null;
+    const keyboardNote = mesh?.metadata?.sceneKeyboardNote;
+    const nodeId = typeof mesh?.metadata?.sceneInteractiveNodeId === "string"
+        ? mesh.metadata.sceneInteractiveNodeId
+        : null;
+    const node = nodeId
+        ? sceneDocument.nodes.find(candidate => candidate.id === nodeId)
+        : undefined;
+    const behavior = node?.kind === "interactive" ? node.interaction.behavior : undefined;
+    const target = typeof keyboardNote === "number" || node?.kind === "interactive";
+    aim.classList.toggle("is-target", target);
+    aimLabel.textContent = typeof keyboardNote === "number"
+        ? `Key ${keyboardNote} · click and hold`
+        : node?.kind === "interactive"
+            ? `${node.name} · ${behavior === "rotary" || behavior === "slider" ? "click and drag" : "click"}`
+            : "";
+}
+
 function onDesktopVRPointerDown(event: PointerEvent): void {
+    updateAimTarget(event.clientX, event.clientY);
     if (!desktopVRActive || !event.shiftKey || !desktopVRCanvas || !desktopVRCamera) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -170,6 +204,9 @@ function onDesktopVRPointerDown(event: PointerEvent): void {
 }
 
 function onDesktopVRPointerMove(event: PointerEvent): void {
+    aim.style.left = `${event.clientX}px`;
+    aim.style.top = `${event.clientY}px`;
+    updateAimTarget(event.clientX, event.clientY);
     if (lookPointerId !== event.pointerId || !desktopVRCamera) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -192,11 +229,19 @@ function onDesktopVRPointerEnd(event: PointerEvent): void {
     lookPointerId = undefined;
 }
 
+function resizeViewerCanvas(viewer: WamGui3DPane): void {
+    const canvas = viewer.element.querySelector("canvas");
+    if (!canvas) return;
+    const bounds = canvas.getBoundingClientRect();
+    viewer.engine.setSize(Math.round(bounds.width), Math.round(bounds.height), true);
+}
+
 function setDesktopVR(enabled: boolean): void {
     const viewer = sceneView;
     if (!viewer || desktopVRActive === enabled) return;
 
     if (enabled) {
+        resizeViewerCanvas(viewer);
         const camera = new FreeCamera("desktop-vr-camera", viewer.camera.position.clone(), viewer.scene);
         camera.minZ = viewer.camera.minZ;
         camera.fov = viewer.camera.fov;
@@ -206,6 +251,10 @@ function setDesktopVR(enabled: boolean): void {
         desktopVRCamera = camera;
         desktopVRCanvas = viewer.element.querySelector("canvas") ?? undefined;
         desktopVRActive = true;
+        if (desktopVRCanvas) desktopVRCanvas.style.cursor = "none";
+        aim.hidden = false;
+        aim.style.left = `${window.innerWidth / 2}px`;
+        aim.style.top = `${window.innerHeight / 2}px`;
         movementObserver = viewer.scene.onBeforeRenderObservable.add(moveDesktopCamera);
         document.addEventListener("keydown", onDesktopVRKeyDown);
         document.addEventListener("keyup", onDesktopVRKeyUp);
@@ -214,11 +263,14 @@ function setDesktopVR(enabled: boolean): void {
         desktopVRCanvas?.addEventListener("pointermove", onDesktopVRPointerMove, true);
         desktopVRCanvas?.addEventListener("pointerup", onDesktopVRPointerEnd, true);
         desktopVRCanvas?.addEventListener("pointercancel", onDesktopVRPointerEnd, true);
-        hint.textContent = "Desktop VR · WASD/ZQSD to move · Shift + drag to look · click controls";
+        hint.textContent = "Move: WASD (ZQSD on AZERTY) · look: Shift + drag · click keys/switches, drag knobs";
     } else {
         desktopVRActive = false;
         movementKeys.clear();
         lookPointerId = undefined;
+        aim.hidden = true;
+        aim.classList.remove("is-target");
+        aimLabel.textContent = "";
         document.removeEventListener("keydown", onDesktopVRKeyDown);
         document.removeEventListener("keyup", onDesktopVRKeyUp);
         window.removeEventListener("blur", onDesktopVRBlur);
@@ -226,6 +278,7 @@ function setDesktopVR(enabled: boolean): void {
         desktopVRCanvas?.removeEventListener("pointermove", onDesktopVRPointerMove, true);
         desktopVRCanvas?.removeEventListener("pointerup", onDesktopVRPointerEnd, true);
         desktopVRCanvas?.removeEventListener("pointercancel", onDesktopVRPointerEnd, true);
+        if (desktopVRCanvas) desktopVRCanvas.style.cursor = "";
         if (movementObserver) viewer.scene.onBeforeRenderObservable.remove(movementObserver);
         movementObserver = undefined;
         desktopVRCamera?.dispose();
@@ -233,12 +286,15 @@ function setDesktopVR(enabled: boolean): void {
         desktopVRCanvas = undefined;
         viewer.scene.activeCamera = viewer.camera;
         viewer.camera.attachControl(false, false, 2);
+        resizeViewerCanvas(viewer);
         hint.textContent = "Drag to orbit · Scroll to zoom";
     }
     updateVRButton(xrExperience?.baseExperience.state ?? WebXRState.NOT_IN_XR);
 }
 
 function handleFullscreenChange(): void {
+    const viewer = sceneView;
+    if (viewer) requestAnimationFrame(() => requestAnimationFrame(() => resizeViewerCanvas(viewer)));
     if (desktopVRActive && !document.fullscreenElement) setDesktopVR(false);
 }
 

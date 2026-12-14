@@ -27,8 +27,10 @@ your browser to start audio. Select the headset icon in the bottom-right
 corner to enter or exit VR. With a compatible headset and secure origin,
 it starts an immersive WebXR session. Without a headset, it opens Babylon's
 full-screen desktop VR view with one 3D image. Use `WASD` (or `ZQSD`) to
-move, hold `Shift` and drag to look around, and click the synth controls as
-usual. Press `Esc` or click the headset icon to exit.
+move (`WASD` is the usual English keyboard layout; `ZQSD` is the French
+AZERTY layout), hold `Shift` and drag to look around, click switches and
+keys, and click-drag rotary knobs. A reticle labels the control under the
+pointer. Press `Esc` or click the headset icon to exit.
 
 GitHub Pages is static hosting for a repository. This project has a workflow
 that builds the pages and publishes the synth viewer as the site homepage;

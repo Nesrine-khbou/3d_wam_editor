@@ -1,6 +1,7 @@
 import { GroupPanelPartInitParameters, IContentRenderer } from "dockview-core";
 import { html } from "../utils/doc.ts";
 import {
+    AbstractMesh,
     ArcRotateCamera,
     Color4,
     DynamicTexture,
@@ -466,7 +467,10 @@ export class WamGui3DPane implements IContentRenderer{
     private setupSceneInteraction(): void {
         const observer = this.scene.onPointerObservable.add(pointerInfo => {
             if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
-                const mesh = pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null
+                const mesh = this.pickMeshAtPointerEvent(
+                    pointerInfo.event,
+                    pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null,
+                )
                 const keyboardNote = mesh?.metadata?.sceneKeyboardNote
                 if (typeof keyboardNote === "number" && mesh instanceof Mesh) {
                     this.capturePointer(pointerInfo.event)
@@ -513,14 +517,20 @@ export class WamGui3DPane implements IContentRenderer{
                 }
                 pointerInfo.event?.preventDefault()
             } else if (pointerInfo.type === PointerEventTypes.POINTERMOVE && this.activeKeyboardNote !== null) {
-                const mesh = pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null
+                const mesh = this.pickMeshAtPointerEvent(
+                    pointerInfo.event,
+                    pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null,
+                )
                 const keyboardNote = mesh?.metadata?.sceneKeyboardNote
                 if (typeof keyboardNote === "number" && keyboardNote !== this.activeKeyboardNote && mesh instanceof Mesh) {
                     this.releaseKeyboardNote()
                     this.startKeyboardNote(keyboardNote)
                 }
             } else if (pointerInfo.type === PointerEventTypes.POINTERMOVE && !this.activeInteractionNode) {
-                const mesh = pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null
+                const mesh = this.pickMeshAtPointerEvent(
+                    pointerInfo.event,
+                    pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null,
+                )
                 const nodeId = typeof mesh?.metadata?.sceneInteractiveNodeId === "string"
                     ? mesh.metadata.sceneInteractiveNodeId as string
                     : null
@@ -574,6 +584,20 @@ export class WamGui3DPane implements IContentRenderer{
             }
         })
         this.sceneInteractionObserver = () => this.scene.onPointerObservable.remove(observer)
+    }
+
+    private pickMeshAtPointerEvent(
+        event: { clientX?: number; clientY?: number },
+        fallback: AbstractMesh | null,
+    ): AbstractMesh | null {
+        if (typeof event.clientX !== "number" || typeof event.clientY !== "number") return fallback
+        const bounds = this.canvas.getBoundingClientRect()
+        if (bounds.width <= 0 || bounds.height <= 0) return fallback
+        const pick = this.scene.pick(
+            (event.clientX - bounds.left) * this.canvas.width / bounds.width,
+            (event.clientY - bounds.top) * this.canvas.height / bounds.height,
+        )
+        return pick?.hit ? pick.pickedMesh : null
     }
 
     private capturePointer(event: object): void {
