@@ -120,7 +120,6 @@ let grabObserver: Observer<Scene> | undefined;
 interface ControllerGrab {
     controllerId: string;
     startHandYaw: number;
-    startHandPitch: number;
     handToHit: Vector3;
     rootToHit: Vector3;
     startRotation: Quaternion;
@@ -131,7 +130,6 @@ interface TwoHandGrab {
     startMidpoint: Vector3;
     startDistance: number;
     startLineYaw: number;
-    startHandPitch: number;
     startCenterOffset: Vector3;
     startRotation: Quaternion;
     startScale: number;
@@ -380,7 +378,6 @@ function createControllerGrab(controller: WebXRInputSource, hitPoint: Vector3): 
     return {
         controllerId: controller.uniqueId,
         startHandYaw: handRotation.y,
-        startHandPitch: handRotation.x,
         handToHit: hitPoint.subtract(handPosition),
         rootToHit: hitPoint.subtract(placementPosition),
         startRotation: placementRotation.clone(),
@@ -398,7 +395,7 @@ function calculateSingleHandTarget(
     const handRotation = grip.absoluteRotationQuaternion.toEulerAngles();
     const rotationDelta = Quaternion.RotationYawPitchRoll(
         normalizedAngle(handRotation.y - grab.startHandYaw),
-        normalizedAngle(handRotation.x - grab.startHandPitch),
+        0,
         0,
     );
     const position = handPosition
@@ -416,12 +413,6 @@ function getHandLineYaw(first: Vector3, second: Vector3): number {
     return Math.atan2(direction.x, direction.z);
 }
 
-function getAverageHandPitch(first: WebXRInputSource, second: WebXRInputSource): number {
-    const firstPitch = first.grip!.absoluteRotationQuaternion.toEulerAngles().x;
-    const secondPitch = second.grip!.absoluteRotationQuaternion.toEulerAngles().x;
-    return normalizedAngle(firstPitch + normalizedAngle(secondPitch - firstPitch) / 2);
-}
-
 function createTwoHandGrab(first: WebXRInputSource, second: WebXRInputSource): TwoHandGrab {
     const firstPosition = first.grip!.getAbsolutePosition();
     const secondPosition = second.grip!.getAbsolutePosition();
@@ -431,7 +422,6 @@ function createTwoHandGrab(first: WebXRInputSource, second: WebXRInputSource): T
         startMidpoint: midpoint,
         startDistance: Math.max(Vector3.Distance(firstPosition, secondPosition), 0.15),
         startLineYaw: getHandLineYaw(firstPosition, secondPosition),
-        startHandPitch: getAverageHandPitch(first, second),
         startCenterOffset: getPlacementCenter().subtract(midpoint),
         startRotation: placementRotation.clone(),
         startScale: placementScale,
@@ -449,10 +439,9 @@ function calculateTwoHandTarget(
     const distance = Vector3.Distance(firstPosition, secondPosition);
     const scale = Math.max(0.5, Math.min(2.5, grab.startScale * distance / grab.startDistance));
     const scaleRatio = scale / grab.startScale;
-    const pitchDelta = normalizedAngle(getAverageHandPitch(first, second) - grab.startHandPitch);
     const rotationDelta = Quaternion.RotationYawPitchRoll(
         normalizedAngle(getHandLineYaw(firstPosition, secondPosition) - grab.startLineYaw),
-        pitchDelta,
+        0,
         0,
     );
     const rotation = rotationDelta.multiply(grab.startRotation);
@@ -892,7 +881,7 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
                 // Temporarily disabled; uncomment to restore the in-VR placement panel.
                 // createPlacementPanel();
                 enableXRGrab();
-                hint.textContent = "Grip frame to move/turn · tilt controller(s) forward/back to pitch · both grips resize";
+                hint.textContent = "Grip frame to move/turn · two grips also resize";
             } else {
                 disableXRGrab();
                 hidePlacementPanel();
