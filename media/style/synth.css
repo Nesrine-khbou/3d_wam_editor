@@ -80,11 +80,14 @@ body {
     font: 0.75rem/1.3 system-ui, sans-serif;
 }
 
-.placement-controls {
+.placement-ui {
     position: absolute;
     bottom: 1rem;
     left: 1rem;
     z-index: 2;
+}
+
+.placement-controls {
     display: grid;
     grid-template-columns: repeat(3, 3.4rem);
     gap: 0.3rem;
@@ -93,6 +96,61 @@ body {
     border-radius: 0.65rem;
     background: rgb(17 16 15 / 88%);
     box-shadow: 0 0.35rem 1.25rem rgb(0 0 0 / 28%);
+}
+
+.placement-ui.is-collapsed .placement-controls {
+    display: none;
+}
+
+.placement-toggle {
+    position: absolute;
+    top: -0.55rem;
+    right: -0.55rem;
+    display: grid;
+    width: 2rem;
+    height: 2rem;
+    place-items: center;
+    border: 1px solid rgb(255 255 255 / 24%);
+    border-radius: 50%;
+    background: #274c37;
+    color: #eee9df;
+    cursor: pointer;
+    box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 35%);
+}
+
+.placement-ui.is-collapsed .placement-toggle {
+    position: static;
+    width: 2.8rem;
+    height: 2.8rem;
+    background: rgb(17 16 15 / 90%);
+}
+
+.placement-toggle:hover {
+    border-color: #eee9df;
+    background: #355d45;
+}
+
+.placement-toggle:focus-visible {
+    outline: 2px solid #eee9df;
+    outline-offset: 3px;
+}
+
+.placement-toggle svg {
+    width: 1.2rem;
+    height: 1.2rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-width: 2;
+}
+
+.placement-toggle-show,
+.placement-ui.is-collapsed .placement-toggle-hide {
+    display: none;
+}
+
+.placement-ui.is-collapsed .placement-toggle-show {
+    display: block;
 }
 
 .placement-controls button {

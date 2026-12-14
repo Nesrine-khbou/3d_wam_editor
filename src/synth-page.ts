@@ -31,7 +31,9 @@ function getViewerElements(): {
     hint: HTMLParagraphElement;
     vrButton: HTMLButtonElement;
     vrStatus: HTMLSpanElement;
+    placementUI: HTMLDivElement;
     placementControls: HTMLDivElement;
+    placementToggle: HTMLButtonElement;
 } {
     const sceneHost = document.getElementById("synth-scene");
     const aim = document.getElementById("vr-aim");
@@ -40,7 +42,9 @@ function getViewerElements(): {
     const hint = document.getElementById("synth-hint");
     const vrButton = document.getElementById("vr-button");
     const vrStatus = document.getElementById("vr-status");
+    const placementUI = document.getElementById("placement-ui");
     const placementControls = document.getElementById("placement-controls");
+    const placementToggle = document.getElementById("placement-toggle");
     if (
         !(sceneHost instanceof HTMLDivElement)
         || !(aim instanceof HTMLDivElement)
@@ -49,11 +53,24 @@ function getViewerElements(): {
         || !(hint instanceof HTMLParagraphElement)
         || !(vrButton instanceof HTMLButtonElement)
         || !(vrStatus instanceof HTMLSpanElement)
+        || !(placementUI instanceof HTMLDivElement)
         || !(placementControls instanceof HTMLDivElement)
+        || !(placementToggle instanceof HTMLButtonElement)
     ) {
         throw new Error("The synth viewer page is missing a required viewer element");
     }
-    return { sceneHost, aim, aimLabel, status, hint, vrButton, vrStatus, placementControls };
+    return {
+        sceneHost,
+        aim,
+        aimLabel,
+        status,
+        hint,
+        vrButton,
+        vrStatus,
+        placementUI,
+        placementControls,
+        placementToggle,
+    };
 }
 
 function getSceneDocument(): WamGuiSceneDocument {
@@ -62,7 +79,18 @@ function getSceneDocument(): WamGuiSceneDocument {
     return sceneDocument;
 }
 
-const { sceneHost, aim, aimLabel, status, hint, vrButton, vrStatus, placementControls } = getViewerElements();
+const {
+    sceneHost,
+    aim,
+    aimLabel,
+    status,
+    hint,
+    vrButton,
+    vrStatus,
+    placementUI,
+    placementControls,
+    placementToggle,
+} = getViewerElements();
 const sceneDocument = getSceneDocument();
 
 const placementActions = [
@@ -87,6 +115,7 @@ let placementPosition = Vector3.Zero();
 let placementCenter = Vector3.Zero();
 let placementScale = 1;
 let placementRotation = Quaternion.Identity();
+let placementPanelOpen = true;
 let placementPanel: TransformNode | undefined;
 let removePlacementPanelObserver: (() => void) | undefined;
 let grabObserver: Observer<Scene> | undefined;
@@ -119,6 +148,7 @@ const disposeViewer = (): void => {
     document.removeEventListener("fullscreenchange", handleFullscreenChange);
     vrButton.removeEventListener("click", toggleVR);
     placementControls.removeEventListener("click", onPlacementControlsClick);
+    placementToggle.removeEventListener("click", onPlacementToggleClick);
     disableXRGrab();
     hidePlacementPanel();
     if (desktopVRActive) setDesktopVR(false);
@@ -328,6 +358,86 @@ function onPlacementControlsClick(event: MouseEvent): void {
     if (isPlacementAction(action)) applyPlacementAction(action);
 }
 
+function updatePlacementToggle(): void {
+    placementUI.classList.toggle("is-collapsed", !placementPanelOpen);
+    placementToggle.setAttribute("aria-expanded", String(placementPanelOpen));
+    const label = placementPanelOpen ? "Hide position controls" : "Show position controls";
+    placementToggle.setAttribute("aria-label", label);
+    placementToggle.title = label;
+}
+
+function setPlacementPanelOpen(open: boolean): void {
+    if (placementPanelOpen === open) return;
+    placementPanelOpen = open;
+    updatePlacementToggle();
+    if (xrExperience?.baseExperience.state === WebXRState.IN_XR) {
+        hidePlacementPanel();
+        createPlacementPanel();
+    }
+}
+
+function onPlacementToggleClick(): void {
+    setPlacementPanelOpen(!placementPanelOpen);
+}
+
+function createPanelButton(
+    parent: TransformNode,
+    action: string,
+    label: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    fontSize: number,
+): void {
+    const viewer = sceneView;
+    if (!viewer) return;
+    const button = MeshBuilder.CreatePlane(`synth-placement-${action}`, { width, height }, viewer.scene);
+    button.parent = parent;
+    button.position.set(x, y, 0);
+    button.metadata = { synthPlacementAction: action };
+
+    const texture = new DynamicTexture(
+        `synth-placement-${action}-texture`,
+        { width: 384, height: 192 },
+        viewer.scene,
+        true,
+    );
+    texture.drawText(label, null, null, `bold ${fontSize}px Arial`, "#eee9df", "#302d29", true);
+    const material = new StandardMaterial(`synth-placement-${action}-material`, viewer.scene);
+    material.disableLighting = true;
+    material.emissiveColor = Color3.White();
+    material.diffuseTexture = texture;
+    material.backFaceCulling = false;
+    button.material = material;
+}
+
+function createPanelInstruction(parent: TransformNode): void {
+    const viewer = sceneView;
+    if (!viewer) return;
+    const instruction = MeshBuilder.CreatePlane("synth-placement-panel-instruction", {
+        width: 0.29,
+        height: 0.032,
+    }, viewer.scene);
+    instruction.parent = parent;
+    instruction.position.set(-0.02, 0.125, 0);
+    instruction.isPickable = false;
+
+    const texture = new DynamicTexture(
+        "synth-placement-panel-instruction-texture",
+        { width: 512, height: 96 },
+        viewer.scene,
+        true,
+    );
+    texture.drawText("POINT AT FRAME + HOLD GRIP", null, null, "bold 30px Arial", "#eee9df", "#302d29", true);
+    const material = new StandardMaterial("synth-placement-panel-instruction-material", viewer.scene);
+    material.disableLighting = true;
+    material.emissiveColor = Color3.White();
+    material.diffuseTexture = texture;
+    material.backFaceCulling = false;
+    instruction.material = material;
+}
+
 function createPlacementPanel(): void {
     const viewer = sceneView;
     const camera = getPlacementCamera();
@@ -335,12 +445,12 @@ function createPlacementPanel(): void {
 
     const root = new TransformNode("synth-placement-panel", viewer.scene);
     root.parent = camera;
-    root.position.set(0.36, -0.29, 0.72);
+    root.position.set(placementPanelOpen ? 0.36 : 0.45, placementPanelOpen ? -0.29 : -0.32, 0.72);
     placementPanel = root;
 
     const background = MeshBuilder.CreatePlane("synth-placement-panel-background", {
-        width: 0.36,
-        height: 0.29,
+        width: placementPanelOpen ? 0.36 : 0.075,
+        height: placementPanelOpen ? 0.29 : 0.075,
     }, viewer.scene);
     background.parent = root;
     background.position.z = 0.012;
@@ -352,65 +462,34 @@ function createPlacementPanel(): void {
     backgroundMaterial.backFaceCulling = false;
     background.material = backgroundMaterial;
 
-    const instruction = MeshBuilder.CreatePlane("synth-placement-panel-instruction", {
-        width: 0.34,
-        height: 0.032,
-    }, viewer.scene);
-    instruction.parent = root;
-    instruction.position.set(0, 0.125, 0);
-    instruction.isPickable = false;
-    const instructionTexture = new DynamicTexture(
-        "synth-placement-panel-instruction-texture",
-        { width: 512, height: 96 },
-        viewer.scene,
-        true,
-    );
-    instructionTexture.drawText("POINT AT FRAME + HOLD GRIP", null, null, "bold 34px Arial", "#eee9df", "#302d29", true);
-    const instructionMaterial = new StandardMaterial("synth-placement-panel-instruction-material", viewer.scene);
-    instructionMaterial.disableLighting = true;
-    instructionMaterial.emissiveColor = Color3.White();
-    instructionMaterial.diffuseTexture = instructionTexture;
-    instructionMaterial.backFaceCulling = false;
-    instruction.material = instructionMaterial;
-
-    const buttons: Array<{ action: PlacementAction; label: string; x: number; y: number }> = [
-        { action: "closer", label: "Closer", x: -0.115, y: 0.075 },
-        { action: "up", label: "Up", x: 0, y: 0.075 },
-        { action: "further", label: "Further", x: 0.115, y: 0.075 },
-        { action: "left", label: "Left", x: -0.115, y: 0 },
-        { action: "recenter", label: "Center", x: 0, y: 0 },
-        { action: "right", label: "Right", x: 0.115, y: 0 },
-        { action: "reset", label: "Reset", x: -0.115, y: -0.075 },
-        { action: "down", label: "Down", x: 0, y: -0.075 },
-    ];
-
-    for (const { action, label, x, y } of buttons) {
-        const button = MeshBuilder.CreatePlane(`synth-placement-${action}`, {
-            width: 0.105,
-            height: 0.058,
-        }, viewer.scene);
-        button.parent = root;
-        button.position.set(x, y, 0);
-        button.metadata = { synthPlacementAction: action };
-
-        const texture = new DynamicTexture(
-            `synth-placement-${action}-texture`,
-            { width: 384, height: 192 },
-            viewer.scene,
-            true,
-        );
-        texture.drawText(label, null, null, "bold 58px Arial", "#eee9df", "#302d29", true);
-        const material = new StandardMaterial(`synth-placement-${action}-material`, viewer.scene);
-        material.disableLighting = true;
-        material.emissiveColor = Color3.White();
-        material.diffuseTexture = texture;
-        material.backFaceCulling = false;
-        button.material = material;
+    if (placementPanelOpen) {
+        createPanelInstruction(root);
+        const buttons: Array<{ action: PlacementAction; label: string; x: number; y: number }> = [
+            { action: "closer", label: "Closer", x: -0.115, y: 0.075 },
+            { action: "up", label: "Up", x: 0, y: 0.075 },
+            { action: "further", label: "Further", x: 0.115, y: 0.075 },
+            { action: "left", label: "Left", x: -0.115, y: 0 },
+            { action: "recenter", label: "Center", x: 0, y: 0 },
+            { action: "right", label: "Right", x: 0.115, y: 0 },
+            { action: "reset", label: "Reset", x: -0.115, y: -0.075 },
+            { action: "down", label: "Down", x: 0, y: -0.075 },
+        ];
+        for (const { action, label, x, y } of buttons) {
+            createPanelButton(root, action, label, x, y, 0.105, 0.058, 58);
+        }
+        createPanelButton(root, "close-placement-panel", "X", 0.155, 0.125, 0.032, 0.032, 48);
+    } else {
+        createPanelButton(root, "open-placement-panel", "≡", 0, 0, 0.06, 0.06, 90);
     }
 
     const observer = viewer.scene.onPointerObservable.add(pointerInfo => {
         if (pointerInfo.type !== PointerEventTypes.POINTERDOWN) return;
         const action = pointerInfo.pickInfo?.pickedMesh?.metadata?.synthPlacementAction;
+        if (action === "close-placement-panel" || action === "open-placement-panel") {
+            setPlacementPanelOpen(action === "open-placement-panel");
+            pointerInfo.event?.preventDefault();
+            return;
+        }
         if (!isPlacementAction(action)) return;
         applyPlacementAction(action);
         pointerInfo.event?.preventDefault();
@@ -696,6 +775,8 @@ function toggleVR(): void {
 
 vrButton.addEventListener("click", toggleVR);
 placementControls.addEventListener("click", onPlacementControlsClick);
+placementToggle.addEventListener("click", onPlacementToggleClick);
+updatePlacementToggle();
 
 async function showSynth(): Promise<void> {
     try {
