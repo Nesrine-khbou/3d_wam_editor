@@ -1,6 +1,15 @@
 import { initializeWamHost } from "@webaudiomodules/sdk";
 import { WebAudioModule } from "@webaudiomodules/api";
-import { FreeCamera, Vector3 } from "@babylonjs/core";
+import {
+    Color3,
+    DynamicTexture,
+    FreeCamera,
+    MeshBuilder,
+    PointerEventTypes,
+    StandardMaterial,
+    TransformNode,
+    Vector3,
+} from "@babylonjs/core";
 import { WebXRState } from "@babylonjs/core/XR/webXRTypes";
 import type { Observer } from "@babylonjs/core/Misc/observable";
 import type { Scene } from "@babylonjs/core/scene";
@@ -18,6 +27,7 @@ function getViewerElements(): {
     hint: HTMLParagraphElement;
     vrButton: HTMLButtonElement;
     vrStatus: HTMLSpanElement;
+    placementControls: HTMLDivElement;
 } {
     const sceneHost = document.getElementById("synth-scene");
     const aim = document.getElementById("vr-aim");
@@ -26,6 +36,7 @@ function getViewerElements(): {
     const hint = document.getElementById("synth-hint");
     const vrButton = document.getElementById("vr-button");
     const vrStatus = document.getElementById("vr-status");
+    const placementControls = document.getElementById("placement-controls");
     if (
         !(sceneHost instanceof HTMLDivElement)
         || !(aim instanceof HTMLDivElement)
@@ -34,10 +45,11 @@ function getViewerElements(): {
         || !(hint instanceof HTMLParagraphElement)
         || !(vrButton instanceof HTMLButtonElement)
         || !(vrStatus instanceof HTMLSpanElement)
+        || !(placementControls instanceof HTMLDivElement)
     ) {
         throw new Error("The synth viewer page is missing a required viewer element");
     }
-    return { sceneHost, aim, aimLabel, status, hint, vrButton, vrStatus };
+    return { sceneHost, aim, aimLabel, status, hint, vrButton, vrStatus, placementControls };
 }
 
 function getSceneDocument(): WamGuiSceneDocument {
@@ -46,8 +58,13 @@ function getSceneDocument(): WamGuiSceneDocument {
     return sceneDocument;
 }
 
-const { sceneHost, aim, aimLabel, status, hint, vrButton, vrStatus } = getViewerElements();
+const { sceneHost, aim, aimLabel, status, hint, vrButton, vrStatus, placementControls } = getViewerElements();
 const sceneDocument = getSceneDocument();
+
+const placementActions = [
+    "closer", "up", "further", "left", "recenter", "right", "reset", "down",
+] as const;
+type PlacementAction = typeof placementActions[number];
 
 let audioContext: AudioContext | undefined;
 let wamInstance: WebAudioModule | undefined;
@@ -62,6 +79,11 @@ const movementKeys = new Set<string>();
 let lookPointerId: number | undefined;
 let lastLookX = 0;
 let lastLookY = 0;
+let placementPosition = Vector3.Zero();
+let placementCenter = Vector3.Zero();
+let placementScale = 1;
+let placementPanel: TransformNode | undefined;
+let removePlacementPanelObserver: (() => void) | undefined;
 
 const movementKeyCodes = new Set([
     "KeyW", "KeyA", "KeyS", "KeyD",
@@ -83,6 +105,8 @@ const disposeViewer = (): void => {
     document.removeEventListener("keydown", resumeAudio, true);
     document.removeEventListener("fullscreenchange", handleFullscreenChange);
     vrButton.removeEventListener("click", toggleVR);
+    placementControls.removeEventListener("click", onPlacementControlsClick);
+    hidePlacementPanel();
     if (desktopVRActive) setDesktopVR(false);
     xrExperience?.dispose();
     xrExperience = undefined;
@@ -117,6 +141,163 @@ function updateVRButton(state: WebXRState): void {
     vrButton.classList.toggle("is-active", active);
     vrButton.disabled = state === WebXRState.ENTERING_XR
         || state === WebXRState.EXITING_XR;
+}
+
+function isPlacementAction(value: unknown): value is PlacementAction {
+    return typeof value === "string" && (placementActions as readonly string[]).includes(value);
+}
+
+function getPlacementCamera(): NonNullable<NonNullable<WamGui3DPane["scene"]>["activeCamera"]> | undefined {
+    return sceneView?.scene.activeCamera ?? sceneView?.camera;
+}
+
+function applyPlacementTransform(): void {
+    sceneView?.setSceneRootTransform(placementPosition, placementScale);
+}
+
+function applyPlacementAction(action: PlacementAction): void {
+    const viewer = sceneView;
+    const camera = getPlacementCamera();
+    if (!viewer || !camera) return;
+
+    const forward = camera.getDirection(new Vector3(0, 0, 1));
+    forward.y = 0;
+    if (forward.lengthSquared() === 0) forward.set(0, 0, 1);
+    forward.normalize();
+    const right = camera.getDirection(new Vector3(1, 0, 0));
+    right.y = 0;
+    if (right.lengthSquared() === 0) right.set(1, 0, 0);
+    right.normalize();
+
+    const move = (offset: Vector3, depthChange = false): void => {
+        if (depthChange) {
+            const center = placementPosition.add(placementCenter.scale(placementScale));
+            const nextDistance = Vector3.Distance(camera.position, center.add(offset));
+            if (nextDistance < 0.55 || nextDistance > 4) return;
+        }
+        placementPosition.addInPlace(offset);
+        applyPlacementTransform();
+    };
+
+    switch (action) {
+        case "closer":
+            move(forward.scale(-0.1), true);
+            break;
+        case "further":
+            move(forward.scale(0.1), true);
+            break;
+        case "left":
+            move(right.scale(-0.1));
+            break;
+        case "right":
+            move(right.scale(0.1));
+            break;
+        case "up":
+            move(new Vector3(0, 0.1, 0));
+            break;
+        case "down":
+            move(new Vector3(0, -0.1, 0));
+            break;
+        case "recenter": {
+            const target = camera.position
+                .add(forward.scale(2))
+                .add(new Vector3(0, -0.4, 0));
+            placementPosition = target.subtract(placementCenter.scale(placementScale));
+            applyPlacementTransform();
+            break;
+        }
+        case "reset":
+            placementPosition = Vector3.Zero();
+            placementScale = 1;
+            applyPlacementTransform();
+            break;
+    }
+}
+
+function onPlacementControlsClick(event: MouseEvent): void {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>("button[data-placement-action]");
+    if (!button || !placementControls.contains(button)) return;
+    const action = button.dataset.placementAction;
+    if (isPlacementAction(action)) applyPlacementAction(action);
+}
+
+function createPlacementPanel(): void {
+    const viewer = sceneView;
+    const camera = getPlacementCamera();
+    if (!viewer || !camera || placementPanel) return;
+
+    const root = new TransformNode("synth-placement-panel", viewer.scene);
+    root.parent = camera;
+    root.position.set(0.36, -0.29, 0.72);
+    placementPanel = root;
+
+    const background = MeshBuilder.CreatePlane("synth-placement-panel-background", {
+        width: 0.36,
+        height: 0.25,
+    }, viewer.scene);
+    background.parent = root;
+    background.position.z = 0.012;
+    background.isPickable = false;
+    const backgroundMaterial = new StandardMaterial("synth-placement-panel-background-material", viewer.scene);
+    backgroundMaterial.disableLighting = true;
+    backgroundMaterial.emissiveColor = new Color3(0.055, 0.05, 0.045);
+    backgroundMaterial.alpha = 0.94;
+    backgroundMaterial.backFaceCulling = false;
+    background.material = backgroundMaterial;
+
+    const buttons: Array<{ action: PlacementAction; label: string; x: number; y: number }> = [
+        { action: "closer", label: "Closer", x: -0.115, y: 0.075 },
+        { action: "up", label: "Up", x: 0, y: 0.075 },
+        { action: "further", label: "Further", x: 0.115, y: 0.075 },
+        { action: "left", label: "Left", x: -0.115, y: 0 },
+        { action: "recenter", label: "Center", x: 0, y: 0 },
+        { action: "right", label: "Right", x: 0.115, y: 0 },
+        { action: "reset", label: "Reset", x: -0.115, y: -0.075 },
+        { action: "down", label: "Down", x: 0, y: -0.075 },
+    ];
+
+    for (const { action, label, x, y } of buttons) {
+        const button = MeshBuilder.CreatePlane(`synth-placement-${action}`, {
+            width: 0.105,
+            height: 0.058,
+        }, viewer.scene);
+        button.parent = root;
+        button.position.set(x, y, 0);
+        button.metadata = { synthPlacementAction: action };
+
+        const texture = new DynamicTexture(
+            `synth-placement-${action}-texture`,
+            { width: 384, height: 192 },
+            viewer.scene,
+            true,
+        );
+        texture.drawText(label, null, null, "bold 58px Arial", "#eee9df", "#302d29", true);
+        const material = new StandardMaterial(`synth-placement-${action}-material`, viewer.scene);
+        material.disableLighting = true;
+        material.emissiveColor = Color3.White();
+        material.diffuseTexture = texture;
+        material.backFaceCulling = false;
+        button.material = material;
+    }
+
+    const observer = viewer.scene.onPointerObservable.add(pointerInfo => {
+        if (pointerInfo.type !== PointerEventTypes.POINTERDOWN) return;
+        const action = pointerInfo.pickInfo?.pickedMesh?.metadata?.synthPlacementAction;
+        if (!isPlacementAction(action)) return;
+        applyPlacementAction(action);
+        pointerInfo.event?.preventDefault();
+    });
+    removePlacementPanelObserver = () => viewer.scene.onPointerObservable.remove(observer);
+}
+
+function hidePlacementPanel(): void {
+    removePlacementPanelObserver?.();
+    removePlacementPanelObserver = undefined;
+    if (!placementPanel) return;
+    for (const mesh of placementPanel.getChildMeshes()) mesh.material?.dispose(false, true);
+    placementPanel.dispose();
+    placementPanel = undefined;
 }
 
 function moveDesktopCamera(): void {
@@ -322,7 +503,11 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
             disableTeleportation: true,
         });
         xrExperience = experience;
-        experience.baseExperience.onStateChangedObservable.add(updateVRButton);
+        experience.baseExperience.onStateChangedObservable.add(state => {
+            updateVRButton(state);
+            if (state === WebXRState.IN_XR) createPlacementPanel();
+            else hidePlacementPanel();
+        });
         xrSupported = await experience.baseExperience.sessionManager.isSessionSupportedAsync("immersive-vr");
         if (!xrSupported) {
             experience.dispose();
@@ -376,6 +561,7 @@ function toggleVR(): void {
 }
 
 vrButton.addEventListener("click", toggleVR);
+placementControls.addEventListener("click", onPlacementControlsClick);
 
 async function showSynth(): Promise<void> {
     try {
@@ -391,6 +577,8 @@ async function showSynth(): Promise<void> {
         viewer.setSceneDocument(sceneDocument, null, () => {}, () => {});
         viewer.engine.resize();
         viewer.fitScene();
+        placementCenter = viewer.camera.target.clone();
+        applyPlacementTransform();
         viewer.camera.radius = 1.8;
         viewer.startRenderLoop();
         const vrReady = prepareVR(viewer);

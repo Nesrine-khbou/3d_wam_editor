@@ -15,6 +15,17 @@
             <span class="vr-aim-reticle"></span>
             <span id="vr-aim-label" class="vr-aim-label"></span>
         </div>
+        <div id="placement-controls" class="placement-controls" role="group" aria-label="Synthesizer position controls">
+            <button type="button" data-placement-action="closer" aria-label="Move synth closer" title="Move synth closer">Closer</button>
+            <button type="button" data-placement-action="up" aria-label="Move synth up" title="Move synth up">Up</button>
+            <button type="button" data-placement-action="further" aria-label="Move synth further away" title="Move synth further away">Further</button>
+            <button type="button" data-placement-action="left" aria-label="Move synth left" title="Move synth left">Left</button>
+            <button type="button" data-placement-action="recenter" aria-label="Recenter synth in front of you" title="Recenter synth">Center</button>
+            <button type="button" data-placement-action="right" aria-label="Move synth right" title="Move synth right">Right</button>
+            <button type="button" data-placement-action="reset" aria-label="Reset synth position" title="Reset synth position">Reset</button>
+            <button type="button" data-placement-action="down" aria-label="Move synth down" title="Move synth down">Down</button>
+            <span aria-hidden="true"></span>
+        </div>
         <p id="synth-status" class="synth-status" role="status">Loading Pro54 synth…</p>
         <p id="synth-hint" class="synth-hint">Drag to orbit · Scroll to zoom</p>
         <button id="vr-button" class="vr-button" type="button" aria-label="Enter VR mode" aria-pressed="false" title="Enter VR mode" disabled>

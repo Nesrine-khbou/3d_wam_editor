@@ -286,6 +286,28 @@ export class WamGui3DPane implements IContentRenderer{
         this.camera.radius = Math.max(this.camera.lowerRadiusLimit ?? 0.25, idealRadius)
     }
 
+    setSceneRootTransform(position: Vector3, scale: number): void {
+        if (
+            !Number.isFinite(position.x)
+            || !Number.isFinite(position.y)
+            || !Number.isFinite(position.z)
+            || !Number.isFinite(scale)
+            || scale <= 0
+        ) {
+            throw new RangeError("The scene root transform must use finite coordinates and a positive scale");
+        }
+        const rootIds = new Set(
+            this.sceneDocument?.nodes
+                .filter(node => node.parent === null)
+                .map(node => node.id) ?? [],
+        );
+        for (const [id, runtimeNode] of this.sceneNodes) {
+            if (rootIds.has(id)) runtimeNode.parent = this.container;
+        }
+        this.container.position.copyFrom(position);
+        this.container.scaling.setAll(scale);
+    }
+
     zoomIn(): void {
         this.camera.radius = Math.max(this.camera.lowerRadiusLimit ?? 0.25, this.camera.radius / 1.2)
     }
