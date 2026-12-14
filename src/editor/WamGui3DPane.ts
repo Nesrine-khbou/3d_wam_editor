@@ -286,26 +286,29 @@ export class WamGui3DPane implements IContentRenderer{
         this.camera.radius = Math.max(this.camera.lowerRadiusLimit ?? 0.25, idealRadius)
     }
 
-    setSceneRootTransform(position: Vector3, scale: number): void {
+    setSceneRootTransform(position: Vector3, scale: number, rotation = Quaternion.Identity()): void {
         if (
             !Number.isFinite(position.x)
             || !Number.isFinite(position.y)
             || !Number.isFinite(position.z)
             || !Number.isFinite(scale)
             || scale <= 0
+            || !Number.isFinite(rotation.x)
+            || !Number.isFinite(rotation.y)
+            || !Number.isFinite(rotation.z)
+            || !Number.isFinite(rotation.w)
         ) {
-            throw new RangeError("The scene root transform must use finite coordinates and a positive scale");
+            throw new RangeError("The scene root transform must use finite coordinates, rotation, and a positive scale");
         }
-        const rootIds = new Set(
-            this.sceneDocument?.nodes
-                .filter(node => node.parent === null)
-                .map(node => node.id) ?? [],
-        );
-        for (const [id, runtimeNode] of this.sceneNodes) {
-            if (rootIds.has(id)) runtimeNode.parent = this.container;
+        for (const node of this.sceneDocument?.nodes ?? []) {
+            if (node.parent !== null) continue;
+            const runtimeNode = this.sceneNodes.get(node.id);
+            if (runtimeNode && runtimeNode.parent !== this.container) runtimeNode.parent = this.container;
         }
         this.container.position.copyFrom(position);
         this.container.scaling.setAll(scale);
+        if (this.container.rotationQuaternion) this.container.rotationQuaternion.copyFrom(rotation);
+        else this.container.rotationQuaternion = rotation.clone();
     }
 
     zoomIn(): void {

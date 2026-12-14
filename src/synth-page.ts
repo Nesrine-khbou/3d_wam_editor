@@ -1,9 +1,13 @@
 import { initializeWamHost } from "@webaudiomodules/sdk";
 import { WebAudioModule } from "@webaudiomodules/api";
 import {
+    AbstractMesh,
     Color3,
     DynamicTexture,
     FreeCamera,
+    Node,
+    Quaternion,
+    Ray,
     MeshBuilder,
     PointerEventTypes,
     StandardMaterial,
@@ -82,8 +86,17 @@ let lastLookY = 0;
 let placementPosition = Vector3.Zero();
 let placementCenter = Vector3.Zero();
 let placementScale = 1;
+let placementRotation = Quaternion.Identity();
 let placementPanel: TransformNode | undefined;
 let removePlacementPanelObserver: (() => void) | undefined;
+let grabObserver: Observer<Scene> | undefined;
+let activeGrab: {
+    controllerId: string;
+    startHandYaw: number;
+    handToHit: Vector3;
+    rootToHit: Vector3;
+    startRotation: Quaternion;
+} | undefined;
 
 const movementKeyCodes = new Set([
     "KeyW", "KeyA", "KeyS", "KeyD",
@@ -106,6 +119,7 @@ const disposeViewer = (): void => {
     document.removeEventListener("fullscreenchange", handleFullscreenChange);
     vrButton.removeEventListener("click", toggleVR);
     placementControls.removeEventListener("click", onPlacementControlsClick);
+    disableXRGrab();
     hidePlacementPanel();
     if (desktopVRActive) setDesktopVR(false);
     xrExperience?.dispose();
@@ -151,8 +165,14 @@ function getPlacementCamera(): NonNullable<NonNullable<WamGui3DPane["scene"]>["a
     return sceneView?.scene.activeCamera ?? sceneView?.camera;
 }
 
+function getPlacementCenter(): Vector3 {
+    const offset = Vector3.Zero();
+    placementCenter.scale(placementScale).rotateByQuaternionToRef(placementRotation, offset);
+    return placementPosition.add(offset);
+}
+
 function applyPlacementTransform(): void {
-    sceneView?.setSceneRootTransform(placementPosition, placementScale);
+    sceneView?.setSceneRootTransform(placementPosition, placementScale, placementRotation);
 }
 
 function applyPlacementAction(action: PlacementAction): void {
@@ -171,7 +191,7 @@ function applyPlacementAction(action: PlacementAction): void {
 
     const move = (offset: Vector3, depthChange = false): void => {
         if (depthChange) {
-            const center = placementPosition.add(placementCenter.scale(placementScale));
+            const center = getPlacementCenter();
             const nextDistance = Vector3.Distance(camera.position, center.add(offset));
             if (nextDistance < 0.55 || nextDistance > 4) return;
         }
@@ -202,6 +222,7 @@ function applyPlacementAction(action: PlacementAction): void {
             const target = camera.position
                 .add(forward.scale(2))
                 .add(new Vector3(0, -0.4, 0));
+            placementRotation = Quaternion.Identity();
             placementPosition = target.subtract(placementCenter.scale(placementScale));
             applyPlacementTransform();
             break;
@@ -209,9 +230,94 @@ function applyPlacementAction(action: PlacementAction): void {
         case "reset":
             placementPosition = Vector3.Zero();
             placementScale = 1;
+            placementRotation = Quaternion.Identity();
             applyPlacementTransform();
             break;
     }
+}
+
+function isSynthFrameMesh(mesh: AbstractMesh): boolean {
+    const viewer = sceneView;
+    const metadata = mesh.metadata;
+    if (
+        !viewer
+        || !metadata
+        || metadata.sceneInteractiveNodeId !== null
+        || typeof metadata.sceneKeyboardNote === "number"
+        || typeof metadata.synthPlacementAction === "string"
+    ) return false;
+
+    let node: Node | null = mesh;
+    while (node && node !== viewer.container) node = node.parent;
+    return node === viewer.container;
+}
+
+function normalizedAngle(angle: number): number {
+    return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+function updateXRGrab(): void {
+    const experience = xrExperience;
+    const viewer = sceneView;
+    if (!experience || !viewer || experience.baseExperience.state !== WebXRState.IN_XR) {
+        activeGrab = undefined;
+        return;
+    }
+
+    const controllers = experience.input.controllers;
+    if (activeGrab) {
+        const controller = controllers.find(candidate => candidate.uniqueId === activeGrab?.controllerId);
+        const squeeze = controller?.motionController?.getComponent("xr-standard-squeeze");
+        const grip = controller?.grip;
+        if (!controller || !squeeze?.pressed || !grip) {
+            activeGrab = undefined;
+            return;
+        }
+
+        const handPosition = grip.getAbsolutePosition();
+        const handYaw = grip.absoluteRotationQuaternion.toEulerAngles().y;
+        const deltaYaw = normalizedAngle(handYaw - activeGrab.startHandYaw);
+        const rotationDelta = Quaternion.RotationYawPitchRoll(deltaYaw, 0, 0);
+        const nextRotation = rotationDelta.multiply(activeGrab.startRotation);
+        const rotatedHandToHit = activeGrab.handToHit.rotateByQuaternionToRef(rotationDelta, Vector3.Zero());
+        const rotatedRootToHit = activeGrab.rootToHit.rotateByQuaternionToRef(rotationDelta, Vector3.Zero());
+        placementPosition = handPosition.add(rotatedHandToHit).subtract(rotatedRootToHit);
+        placementRotation = nextRotation;
+        applyPlacementTransform();
+        return;
+    }
+
+    for (const controller of controllers) {
+        const squeeze = controller.motionController?.getComponent("xr-standard-squeeze");
+        const grip = controller.grip;
+        if (!squeeze?.pressed || !grip) continue;
+
+        const pointerRay = new Ray(Vector3.Zero(), new Vector3(0, 0, 1));
+        controller.getWorldPointerRayToRef(pointerRay);
+        const pick = viewer.scene.pickWithRay(pointerRay);
+        if (!pick?.hit || !pick.pickedMesh || !pick.pickedPoint || !isSynthFrameMesh(pick.pickedMesh)) continue;
+
+        const handPosition = grip.getAbsolutePosition();
+        activeGrab = {
+            controllerId: controller.uniqueId,
+            startHandYaw: grip.absoluteRotationQuaternion.toEulerAngles().y,
+            handToHit: pick.pickedPoint.subtract(handPosition),
+            rootToHit: pick.pickedPoint.subtract(placementPosition),
+            startRotation: placementRotation.clone(),
+        };
+        break;
+    }
+}
+
+function enableXRGrab(): void {
+    if (!sceneView || grabObserver) return;
+    grabObserver = sceneView.scene.onBeforeRenderObservable.add(updateXRGrab);
+}
+
+function disableXRGrab(): void {
+    activeGrab = undefined;
+    if (sceneView && grabObserver) sceneView.scene.onBeforeRenderObservable.remove(grabObserver);
+    grabObserver = undefined;
 }
 
 function onPlacementControlsClick(event: MouseEvent): void {
@@ -234,7 +340,7 @@ function createPlacementPanel(): void {
 
     const background = MeshBuilder.CreatePlane("synth-placement-panel-background", {
         width: 0.36,
-        height: 0.25,
+        height: 0.29,
     }, viewer.scene);
     background.parent = root;
     background.position.z = 0.012;
@@ -245,6 +351,27 @@ function createPlacementPanel(): void {
     backgroundMaterial.alpha = 0.94;
     backgroundMaterial.backFaceCulling = false;
     background.material = backgroundMaterial;
+
+    const instruction = MeshBuilder.CreatePlane("synth-placement-panel-instruction", {
+        width: 0.34,
+        height: 0.032,
+    }, viewer.scene);
+    instruction.parent = root;
+    instruction.position.set(0, 0.125, 0);
+    instruction.isPickable = false;
+    const instructionTexture = new DynamicTexture(
+        "synth-placement-panel-instruction-texture",
+        { width: 512, height: 96 },
+        viewer.scene,
+        true,
+    );
+    instructionTexture.drawText("POINT AT FRAME + HOLD GRIP", null, null, "bold 34px Arial", "#eee9df", "#302d29", true);
+    const instructionMaterial = new StandardMaterial("synth-placement-panel-instruction-material", viewer.scene);
+    instructionMaterial.disableLighting = true;
+    instructionMaterial.emissiveColor = Color3.White();
+    instructionMaterial.diffuseTexture = instructionTexture;
+    instructionMaterial.backFaceCulling = false;
+    instruction.material = instructionMaterial;
 
     const buttons: Array<{ action: PlacementAction; label: string; x: number; y: number }> = [
         { action: "closer", label: "Closer", x: -0.115, y: 0.075 },
@@ -505,8 +632,15 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
         xrExperience = experience;
         experience.baseExperience.onStateChangedObservable.add(state => {
             updateVRButton(state);
-            if (state === WebXRState.IN_XR) createPlacementPanel();
-            else hidePlacementPanel();
+            if (state === WebXRState.IN_XR) {
+                createPlacementPanel();
+                enableXRGrab();
+                hint.textContent = "Point at the synth frame and hold Grip to move or turn it; release to place";
+            } else {
+                disableXRGrab();
+                hidePlacementPanel();
+                hint.textContent = "Drag to orbit · Scroll to zoom";
+            }
         });
         xrSupported = await experience.baseExperience.sessionManager.isSessionSupportedAsync("immersive-vr");
         if (!xrSupported) {
