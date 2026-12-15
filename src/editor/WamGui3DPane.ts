@@ -52,7 +52,6 @@ export class WamGui3DPane implements IContentRenderer{
     private readonly dynamicText = new Map<string, { node: SceneVisualNode; texture: DynamicTexture }>()
     private readonly valueUnsubscribers: Array<() => void> = []
     private readonly sceneComponents = new Map<string, SceneComponentRuntime>()
-    private controllerHoverTargets = new Set<string>()
     private clickedControllerTarget: string | null = null
     private componentAdapter: SceneComponentAdapter | null = null
     private componentParameters: ReadonlyMap<string, SceneParameterMetadata> | null = null
@@ -134,7 +133,6 @@ export class WamGui3DPane implements IContentRenderer{
         onTransformStart: () => void,
         onTransformEnd: (nodeId: string, transform: SceneTransform) => void,
     ): void {
-        this.setControllerHoverTargets([])
         this.setClickedControllerTarget(null)
         this.releaseKeyboardNote()
         this.sceneDocument = document
@@ -220,37 +218,17 @@ export class WamGui3DPane implements IContentRenderer{
         this.refreshSceneComponents()
     }
 
-    setControllerHoverTargets(nodeIds: readonly string[]): void {
-        const nextTargets = new Set(nodeIds)
-        if (
-            nextTargets.size === this.controllerHoverTargets.size
-            && [...nextTargets].every(nodeId => this.controllerHoverTargets.has(nodeId))
-        ) return
-        const changedTargets = new Set([...this.controllerHoverTargets, ...nextTargets])
-        this.controllerHoverTargets = nextTargets
-        this.updateControllerHighlights(changedTargets)
-    }
-
     private setClickedControllerTarget(nodeId: string | null): void {
         if (this.clickedControllerTarget === nodeId) return
-        const changedTargets = new Set<string>()
-        if (this.clickedControllerTarget) changedTargets.add(this.clickedControllerTarget)
-        if (nodeId) changedTargets.add(nodeId)
+        const previousTarget = this.clickedControllerTarget
         this.clickedControllerTarget = nodeId
-        this.updateControllerHighlights(changedTargets)
-    }
-
-    private updateControllerHighlights(nodeIds: ReadonlySet<string>): void {
-        for (const nodeId of nodeIds) {
-            const isClicked = this.clickedControllerTarget === nodeId
-            const isHighlighted = isClicked || this.controllerHoverTargets.has(nodeId)
+        for (const targetId of [previousTarget, nodeId]) {
+            if (!targetId) continue
             for (const mesh of this.primitiveMeshes.values()) {
-                if (mesh.metadata?.sceneInteractiveNodeId !== nodeId) continue
-                mesh.renderOutline = isHighlighted
+                if (mesh.metadata?.sceneInteractiveNodeId !== targetId) continue
+                mesh.renderOutline = targetId === nodeId
                 if (mesh.renderOutline) {
-                    mesh.outlineColor = isClicked
-                        ? new Color3(0.08, 0.42, 1)
-                        : new Color3(1, 0.72, 0.08)
+                    mesh.outlineColor = new Color3(0.08, 0.42, 1)
                     mesh.outlineWidth = 0.06
                 }
             }

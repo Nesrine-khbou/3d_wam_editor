@@ -90,9 +90,6 @@ const {
     placementToggle,
 } = getViewerElements();
 const sceneDocument = getSceneDocument();
-const toggleControlIds = new Set(sceneDocument.nodes
-    .filter(node => node.kind === "interactive" && node.interaction.behavior === "toggle")
-    .map(node => node.id));
 
 const placementActions = [
     "closer", "up", "further", "left", "recenter", "right", "reset", "down",
@@ -120,8 +117,6 @@ let placementPanelOpen = true;
 let placementPanel: TransformNode | undefined;
 let removePlacementPanelObserver: (() => void) | undefined;
 let grabObserver: Observer<Scene> | undefined;
-let controlObserver: Observer<Scene> | undefined;
-const controllerRays = new Map<string, Ray>();
 interface ControllerGrab {
     controllerId: string;
     startHandYaw: number;
@@ -363,38 +358,6 @@ function updateXRGrab(): void {
     if (grabTarget) smoothPlacementToward(grabTarget, viewer.engine.getDeltaTime() / 1000);
 }
 
-function updateXRControls(): void {
-    const experience = xrExperience;
-    const viewer = sceneView;
-    if (!experience || !viewer || experience.baseExperience.state !== WebXRState.IN_XR) {
-        viewer?.setControllerHoverTargets([]);
-        return;
-    }
-
-    const activeControllerIds = new Set<string>();
-    const hoveredNodeIds = new Set<string>();
-    for (const controller of experience.input.controllers) {
-        activeControllerIds.add(controller.uniqueId);
-        let ray = controllerRays.get(controller.uniqueId);
-        if (!ray) {
-            ray = new Ray(Vector3.Zero(), new Vector3(0, 0, 1));
-            controllerRays.set(controller.uniqueId, ray);
-        }
-        controller.getWorldPointerRayToRef(ray);
-        const pick = viewer.scene.pickWithRay(ray);
-        const pickedId = typeof pick?.pickedMesh?.metadata?.sceneInteractiveNodeId === "string"
-            ? pick.pickedMesh.metadata.sceneInteractiveNodeId as string
-            : null;
-        if (pickedId && toggleControlIds.has(pickedId)) hoveredNodeIds.add(pickedId);
-    }
-
-    for (const controllerId of controllerRays.keys()) {
-        if (activeControllerIds.has(controllerId)) continue;
-        controllerRays.delete(controllerId);
-    }
-    viewer.setControllerHoverTargets([...hoveredNodeIds]);
-}
-
 function getFrameHitPoint(controller: WebXRInputSource): Vector3 | undefined {
     const viewer = sceneView;
     if (!viewer) return undefined;
@@ -508,7 +471,6 @@ function smoothPlacementToward(target: PlacementTarget, deltaSeconds: number): v
 function enableXRGrab(): void {
     if (!sceneView || grabObserver) return;
     grabObserver = sceneView.scene.onBeforeRenderObservable.add(updateXRGrab);
-    controlObserver = sceneView.scene.onBeforeRenderObservable.add(updateXRControls);
 }
 
 function disableXRGrab(): void {
@@ -516,11 +478,7 @@ function disableXRGrab(): void {
     twoHandGrab = undefined;
     grabTarget = undefined;
     if (sceneView && grabObserver) sceneView.scene.onBeforeRenderObservable.remove(grabObserver);
-    if (sceneView && controlObserver) sceneView.scene.onBeforeRenderObservable.remove(controlObserver);
     grabObserver = undefined;
-    controlObserver = undefined;
-    sceneView?.setControllerHoverTargets([]);
-    controllerRays.clear();
 }
 
 function onPlacementControlsClick(event: MouseEvent): void {
