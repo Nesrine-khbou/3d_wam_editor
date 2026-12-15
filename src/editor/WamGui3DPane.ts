@@ -3,7 +3,6 @@ import { html } from "../utils/doc.ts";
 import {
     AbstractMesh,
     ArcRotateCamera,
-    Color3,
     Color4,
     DynamicTexture,
     Engine,
@@ -52,7 +51,6 @@ export class WamGui3DPane implements IContentRenderer{
     private readonly dynamicText = new Map<string, { node: SceneVisualNode; texture: DynamicTexture }>()
     private readonly valueUnsubscribers: Array<() => void> = []
     private readonly sceneComponents = new Map<string, SceneComponentRuntime>()
-    private clickedControllerTarget: string | null = null
     private componentAdapter: SceneComponentAdapter | null = null
     private componentParameters: ReadonlyMap<string, SceneParameterMetadata> | null = null
     private midiActivityUnsubscriber: (() => void) | null = null
@@ -133,7 +131,6 @@ export class WamGui3DPane implements IContentRenderer{
         onTransformStart: () => void,
         onTransformEnd: (nodeId: string, transform: SceneTransform) => void,
     ): void {
-        this.setClickedControllerTarget(null)
         this.releaseKeyboardNote()
         this.sceneDocument = document
         this.selectedSceneNode = selectedNodeId
@@ -218,27 +215,9 @@ export class WamGui3DPane implements IContentRenderer{
         this.refreshSceneComponents()
     }
 
-    private setClickedControllerTarget(nodeId: string | null): void {
-        if (this.clickedControllerTarget === nodeId) return
-        const previousTarget = this.clickedControllerTarget
-        this.clickedControllerTarget = nodeId
-        for (const targetId of [previousTarget, nodeId]) {
-            if (!targetId) continue
-            for (const mesh of this.primitiveMeshes.values()) {
-                if (mesh.metadata?.sceneInteractiveNodeId !== targetId) continue
-                mesh.renderOutline = targetId === nodeId
-                if (mesh.renderOutline) {
-                    mesh.outlineColor = new Color3(0.08, 0.42, 1)
-                    mesh.outlineWidth = 0.06
-                }
-            }
-        }
-    }
-
     activateControllerControl(nodeId: string): void {
         const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
         if (node?.kind !== "interactive" || node.interaction.behavior !== "toggle") return
-        this.setClickedControllerTarget(nodeId)
         const component = this.sceneComponents.get(nodeId)
         if (component) {
             this.setComponentValue(nodeId, component, component.normalizedValue > 0.5 ? 0 : 1)
@@ -554,7 +533,6 @@ export class WamGui3DPane implements IContentRenderer{
                 const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
                 if (!runtimeNode || !node || node.kind !== "interactive") return
 
-                this.setClickedControllerTarget(node.interaction.behavior === "toggle" ? nodeId : null)
                 this.capturePointer(pointerInfo.event)
                 this.activeInteractionNode = nodeId
                 this.interactionStartPointerX = this.scene.pointerX
