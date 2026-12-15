@@ -235,6 +235,23 @@ export class WamGui3DPane implements IContentRenderer{
         }
     }
 
+    activateControllerControl(nodeId: string): void {
+        const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
+        if (node?.kind !== "interactive" || node.interaction.behavior !== "toggle") return
+        this.setClickedControllerTarget(nodeId)
+        const component = this.sceneComponents.get(nodeId)
+        if (component) {
+            this.setComponentValue(nodeId, component, component.normalizedValue > 0.5 ? 0 : 1)
+            return
+        }
+        const runtimeNode = this.sceneNodes.get(nodeId)
+        if (!runtimeNode) return
+        const rotation = runtimeNode.rotationQuaternion?.toEulerAngles()
+        const nextOn = (rotation?.z ?? 0) < 0
+        runtimeNode.rotationQuaternion = Quaternion.RotationYawPitchRoll(0, 0, nextOn ? 0.18 : -0.18)
+        this.persistInteractionRotation(nodeId, runtimeNode, nextOn ? 0.18 : -0.18)
+    }
+
     setSceneMaterialAssets(assets: SceneMaterialAssets): void {
         this.materialAssets = assets
         if (this.sceneDocument) {
@@ -512,6 +529,11 @@ export class WamGui3DPane implements IContentRenderer{
     private setupSceneInteraction(): void {
         const observer = this.scene.onPointerObservable.add(pointerInfo => {
             if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
+                const isXRPointer = Boolean(
+                    pointerInfo.event
+                    && "pointerType" in pointerInfo.event
+                    && pointerInfo.event.pointerType === "xr",
+                )
                 const mesh = this.pickMeshAtPointerEvent(
                     pointerInfo.event,
                     pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null,
@@ -547,16 +569,19 @@ export class WamGui3DPane implements IContentRenderer{
                 if (component && typeof selectedValue === "number") {
                     this.setComponentValue(nodeId, component, selectedValue)
                 } else if (component && (node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary")) {
-                    this.setComponentValue(nodeId, component, node.interaction.behavior === "momentary"
-                        ? 1
-                        : component.normalizedValue > 0.5 ? 0 : 1)
+                    if (node.interaction.behavior === "momentary") {
+                        this.setComponentValue(nodeId, component, 1)
+                    } else if (!isXRPointer) {
+                        this.setComponentValue(nodeId, component, component.normalizedValue > 0.5 ? 0 : 1)
+                    }
                     if (node.interaction.behavior === "momentary") {
                         window.setTimeout(() => {
                             const current = this.sceneComponents.get(nodeId)
                             if (current) this.setComponentValue(nodeId, current, 0)
                         }, 120)
                     }
-                } else if (!component && (node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary")) {
+                } else if (!component && (node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary")
+                    && !(isXRPointer && node.interaction.behavior === "toggle")) {
                     const nextOn = node.interaction.behavior === "momentary" || this.interactionStartRotation < 0
                     runtimeNode.rotationQuaternion = Quaternion.RotationYawPitchRoll(0, 0, nextOn ? 0.18 : -0.18)
                     this.persistInteractionRotation(nodeId, runtimeNode, nextOn ? 0.18 : -0.18)
