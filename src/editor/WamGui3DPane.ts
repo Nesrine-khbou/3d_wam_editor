@@ -46,7 +46,9 @@ export class WamGui3DPane implements IContentRenderer{
     private readonly sceneNodes = new Map<string, TransformNode>()
     private readonly primitiveMeshes = new Map<string, Mesh>()
     private readonly keyboardMeshes = new Map<number, Mesh>()
-    private readonly keyboardNoteSources = new Map<number, Set<"3d" | "wam">>()
+    private readonly keyboardNoteSources = new Map<number, Set<string>>()
+    private readonly keyboardMidiSources = new Map<number, Set<string>>()
+    private readonly controllerKeyboardNotes = new Map<string, number>()
     private readonly visualMeshes = new Map<string, Mesh>()
     private readonly dynamicText = new Map<string, { node: SceneVisualNode; texture: DynamicTexture }>()
     private readonly valueUnsubscribers: Array<() => void> = []
@@ -132,6 +134,7 @@ export class WamGui3DPane implements IContentRenderer{
         onTransformEnd: (nodeId: string, transform: SceneTransform) => void,
     ): void {
         this.releaseKeyboardNote()
+        this.releaseControllerKeyboardNotes()
         this.sceneDocument = document
         this.selectedSceneNode = selectedNodeId
         this.onSceneTransformStart = onTransformStart
@@ -368,6 +371,8 @@ export class WamGui3DPane implements IContentRenderer{
 
     dispose(): void {
         document.removeEventListener("keypress", this.key_handler)
+        this.releaseKeyboardNote()
+        this.releaseControllerKeyboardNotes()
         this.sceneInteractionObserver?.()
         this.sceneInteractionObserver = null
         this.midiActivityUnsubscriber?.()
@@ -456,17 +461,13 @@ export class WamGui3DPane implements IContentRenderer{
         if (this.activeKeyboardNote === note) return
         this.releaseKeyboardNote()
         this.activeKeyboardNote = note
-        this.setKeyboardNoteVisualState(note, "3d", true)
-        this.onKeyboardNoteChange(note, true)
-        this.sendKeyboardMidi([0x90, note, 100])
+        this.setKeyboardNoteFromSource(note, "3d", true)
     }
 
     private releaseKeyboardNote(): void {
         const note = this.activeKeyboardNote
         if (note === null) return
-        this.sendKeyboardMidi([0x80, note, 0])
-        this.setKeyboardNoteVisualState(note, "3d", false)
-        this.onKeyboardNoteChange(note, false)
+        this.setKeyboardNoteFromSource(note, "3d", false)
         this.activeKeyboardNote = null
     }
 
@@ -474,7 +475,60 @@ export class WamGui3DPane implements IContentRenderer{
         this.setKeyboardNoteVisualState(note, "wam", pressed)
     }
 
-    private setKeyboardNoteVisualState(note: number, source: "3d" | "wam", pressed: boolean): void {
+    setKeyboardNoteFromController(controllerId: string, note: number | null): void {
+        const nextNote = note !== null && Number.isInteger(note) && note >= 0 && note <= 127
+            ? note
+            : null
+        const previousNote = this.controllerKeyboardNotes.get(controllerId)
+        if ((previousNote ?? null) === nextNote) return
+        const source = `xr:${controllerId}`
+        if (previousNote !== undefined) {
+            this.controllerKeyboardNotes.delete(controllerId)
+            this.setKeyboardNoteFromSource(previousNote, source, false)
+        }
+        if (nextNote !== null) {
+            this.controllerKeyboardNotes.set(controllerId, nextNote)
+            this.setKeyboardNoteFromSource(nextNote, source, true)
+        }
+    }
+
+    releaseControllerKeyboardNotes(): void {
+        for (const controllerId of [...this.controllerKeyboardNotes.keys()]) {
+            this.setKeyboardNoteFromController(controllerId, null)
+        }
+    }
+
+    private setKeyboardNoteFromSource(note: number, source: string, pressed: boolean): void {
+        if (!Number.isInteger(note) || note < 0 || note > 127) return
+        let sources = this.keyboardMidiSources.get(note)
+        if (pressed) {
+            if (sources?.has(source)) return
+            const wasHeld = (sources?.size ?? 0) > 0
+            if (!sources) {
+                sources = new Set()
+                this.keyboardMidiSources.set(note, sources)
+            }
+            sources.add(source)
+            this.setKeyboardNoteVisualState(note, source, true)
+            if (!wasHeld) {
+                this.onKeyboardNoteChange(note, true)
+                this.sendKeyboardMidi([0x90, note, 100])
+            }
+            return
+        }
+        if (!sources?.delete(source)) {
+            this.setKeyboardNoteVisualState(note, source, false)
+            return
+        }
+        this.setKeyboardNoteVisualState(note, source, false)
+        if (sources.size === 0) {
+            this.keyboardMidiSources.delete(note)
+            this.onKeyboardNoteChange(note, false)
+            this.sendKeyboardMidi([0x80, note, 0])
+        }
+    }
+
+    private setKeyboardNoteVisualState(note: number, source: string, pressed: boolean): void {
         if (!Number.isInteger(note) || note < 0 || note > 127) return
         let sources = this.keyboardNoteSources.get(note)
         if (!sources) {
@@ -507,18 +561,22 @@ export class WamGui3DPane implements IContentRenderer{
 
     private setupSceneInteraction(): void {
         const observer = this.scene.onPointerObservable.add(pointerInfo => {
+            const isXRPointer = Boolean(
+                pointerInfo.event
+                && "pointerType" in pointerInfo.event
+                && pointerInfo.event.pointerType === "xr",
+            )
             if (pointerInfo.type === PointerEventTypes.POINTERDOWN) {
-                const isXRPointer = Boolean(
-                    pointerInfo.event
-                    && "pointerType" in pointerInfo.event
-                    && pointerInfo.event.pointerType === "xr",
-                )
                 const mesh = this.pickMeshAtPointerEvent(
                     pointerInfo.event,
                     pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null,
                 )
                 const keyboardNote = mesh?.metadata?.sceneKeyboardNote
                 if (typeof keyboardNote === "number" && mesh instanceof Mesh) {
+                    if (isXRPointer) {
+                        pointerInfo.event?.preventDefault()
+                        return
+                    }
                     this.capturePointer(pointerInfo.event)
                     this.startKeyboardNote(keyboardNote)
                     this.camera.detachControl()
@@ -565,7 +623,11 @@ export class WamGui3DPane implements IContentRenderer{
                     this.persistInteractionRotation(nodeId, runtimeNode, nextOn ? 0.18 : -0.18)
                 }
                 pointerInfo.event?.preventDefault()
-            } else if (pointerInfo.type === PointerEventTypes.POINTERMOVE && this.activeKeyboardNote !== null) {
+            } else if (
+                pointerInfo.type === PointerEventTypes.POINTERMOVE
+                && this.activeKeyboardNote !== null
+                && !isXRPointer
+            ) {
                 const mesh = this.pickMeshAtPointerEvent(
                     pointerInfo.event,
                     pointerInfo.pickInfo?.hit ? pointerInfo.pickInfo.pickedMesh : null,
@@ -619,7 +681,7 @@ export class WamGui3DPane implements IContentRenderer{
                 pointerInfo.type === PointerEventTypes.POINTERUP
                 || pointerInfo.type === PointerEventTypes.POINTERDOUBLETAP
             ) {
-                this.releaseKeyboardNote()
+                if (!isXRPointer) this.releaseKeyboardNote()
                 if (this.activeInteractionNode) {
                     const runtimeNode = this.sceneNodes.get(this.activeInteractionNode)
                     const node = this.sceneDocument?.nodes.find(candidate => candidate.id === this.activeInteractionNode)

@@ -368,6 +368,7 @@ function updateXRControls(): void {
     const experience = xrExperience;
     const viewer = sceneView;
     if (!experience || !viewer || experience.baseExperience.state !== WebXRState.IN_XR) {
+        viewer?.releaseControllerKeyboardNotes();
         controllerRays.clear();
         controllerTriggerStates.clear();
         return;
@@ -385,12 +386,18 @@ function updateXRControls(): void {
         }
         controller.getWorldPointerRayToRef(ray);
         const pick = viewer.scene.pickWithRay(ray, mesh =>
-            typeof mesh.metadata?.sceneInteractiveNodeId === "string",
+            typeof mesh.metadata?.sceneInteractiveNodeId === "string"
+            || typeof mesh.metadata?.sceneKeyboardNote === "number",
         );
+        const pickedMesh = pick?.pickedMesh;
         const pickedId = typeof pick?.pickedMesh?.metadata?.sceneInteractiveNodeId === "string"
             ? pick.pickedMesh.metadata.sceneInteractiveNodeId as string
             : null;
+        const keyboardNote = typeof pickedMesh?.metadata?.sceneKeyboardNote === "number"
+            ? pickedMesh.metadata.sceneKeyboardNote
+            : null;
         const triggerPressed = Boolean(controller.motionController?.getComponent("xr-standard-trigger")?.pressed);
+        viewer.setKeyboardNoteFromController(controllerId, triggerPressed ? keyboardNote : null);
         if (
             triggerPressed
             && !controllerTriggerStates.get(controllerId)
@@ -406,6 +413,7 @@ function updateXRControls(): void {
 
     for (const controllerId of controllerRays.keys()) {
         if (activeControllerIds.has(controllerId)) continue;
+        viewer.setKeyboardNoteFromController(controllerId, null);
         controllerRays.delete(controllerId);
         controllerTriggerStates.delete(controllerId);
     }
@@ -535,6 +543,7 @@ function disableXRGrab(): void {
     if (sceneView && controlObserver) sceneView.scene.onBeforeRenderObservable.remove(controlObserver);
     grabObserver = undefined;
     controlObserver = undefined;
+    sceneView?.releaseControllerKeyboardNotes();
     controllerRays.clear();
     controllerTriggerStates.clear();
 }
@@ -939,7 +948,7 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
                 // Temporarily disabled; uncomment to restore the in-VR placement panel.
                 // createPlacementPanel();
                 enableXRGrab();
-                hint.textContent = "Aim at a switch to highlight · trigger to toggle · grip frame to move/turn · two grips also resize";
+                hint.textContent = "Hold trigger on a key to play · trigger to toggle switches · grip frame to move/turn · two grips also resize";
             } else {
                 disableXRGrab();
                 hidePlacementPanel();
