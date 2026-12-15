@@ -3,6 +3,7 @@ import { html } from "../utils/doc.ts";
 import {
     AbstractMesh,
     ArcRotateCamera,
+    Color3,
     Color4,
     DynamicTexture,
     Engine,
@@ -51,6 +52,7 @@ export class WamGui3DPane implements IContentRenderer{
     private readonly dynamicText = new Map<string, { node: SceneVisualNode; texture: DynamicTexture }>()
     private readonly valueUnsubscribers: Array<() => void> = []
     private readonly sceneComponents = new Map<string, SceneComponentRuntime>()
+    private controllerHoverTargets = new Set<string>()
     private componentAdapter: SceneComponentAdapter | null = null
     private componentParameters: ReadonlyMap<string, SceneParameterMetadata> | null = null
     private midiActivityUnsubscriber: (() => void) | null = null
@@ -131,6 +133,7 @@ export class WamGui3DPane implements IContentRenderer{
         onTransformStart: () => void,
         onTransformEnd: (nodeId: string, transform: SceneTransform) => void,
     ): void {
+        this.setControllerHoverTargets([])
         this.releaseKeyboardNote()
         this.sceneDocument = document
         this.selectedSceneNode = selectedNodeId
@@ -213,6 +216,30 @@ export class WamGui3DPane implements IContentRenderer{
         this.componentAdapter = adapter
         this.componentParameters = parameters
         this.refreshSceneComponents()
+    }
+
+    setControllerHoverTargets(nodeIds: readonly string[]): void {
+        const nextTargets = new Set(nodeIds)
+        const changedTargets = new Set([...this.controllerHoverTargets, ...nextTargets])
+        for (const nodeId of changedTargets) {
+            if (this.controllerHoverTargets.has(nodeId) === nextTargets.has(nodeId)) continue
+            for (const mesh of this.primitiveMeshes.values()) {
+                if (mesh.metadata?.sceneInteractiveNodeId !== nodeId) continue
+                mesh.renderOutline = nextTargets.has(nodeId)
+                if (mesh.renderOutline) {
+                    mesh.outlineColor = new Color3(1, 0.72, 0.08)
+                    mesh.outlineWidth = 0.06
+                }
+            }
+        }
+        this.controllerHoverTargets = nextTargets
+    }
+
+    activateControllerControl(nodeId: string): void {
+        const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
+        if (node?.kind !== "interactive" || node.interaction.behavior !== "toggle") return
+        const component = this.sceneComponents.get(nodeId)
+        if (component) this.setComponentValue(nodeId, component, component.normalizedValue > 0.5 ? 0 : 1)
     }
 
     setSceneMaterialAssets(assets: SceneMaterialAssets): void {

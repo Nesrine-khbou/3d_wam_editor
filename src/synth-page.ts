@@ -5,6 +5,7 @@ import {
     Color3,
     DynamicTexture,
     FreeCamera,
+    LinesMesh,
     Node,
     Quaternion,
     Ray,
@@ -117,6 +118,9 @@ let placementPanelOpen = true;
 let placementPanel: TransformNode | undefined;
 let removePlacementPanelObserver: (() => void) | undefined;
 let grabObserver: Observer<Scene> | undefined;
+let controlObserver: Observer<Scene> | undefined;
+const controllerLasers = new Map<string, LinesMesh>();
+const controllerTriggerStates = new Map<string, boolean>();
 interface ControllerGrab {
     controllerId: string;
     startHandYaw: number;
@@ -358,6 +362,67 @@ function updateXRGrab(): void {
     if (grabTarget) smoothPlacementToward(grabTarget, viewer.engine.getDeltaTime() / 1000);
 }
 
+function updateXRControls(): void {
+    const experience = xrExperience;
+    const viewer = sceneView;
+    if (!experience || !viewer || experience.baseExperience.state !== WebXRState.IN_XR) {
+        viewer?.setControllerHoverTargets([]);
+        controllerTriggerStates.clear();
+        for (const laser of controllerLasers.values()) laser.setEnabled(false);
+        return;
+    }
+
+    const activeControllerIds = new Set<string>();
+    const hoveredNodeIds = new Set<string>();
+    for (const controller of experience.input.controllers) {
+        activeControllerIds.add(controller.uniqueId);
+        const ray = new Ray(Vector3.Zero(), new Vector3(0, 0, 1));
+        controller.getWorldPointerRayToRef(ray);
+        const pick = viewer.scene.pickWithRay(ray);
+        const pickedId = typeof pick?.pickedMesh?.metadata?.sceneInteractiveNodeId === "string"
+            ? pick.pickedMesh.metadata.sceneInteractiveNodeId as string
+            : null;
+        const node = pickedId
+            ? sceneDocument.nodes.find(candidate => candidate.id === pickedId)
+            : undefined;
+        const targetId = node?.kind === "interactive" && node.interaction.behavior === "toggle"
+            ? node.id
+            : null;
+        if (targetId) hoveredNodeIds.add(targetId);
+
+        const end = pick?.hit && pick.pickedPoint
+            ? pick.pickedPoint
+            : ray.origin.add(ray.direction.scale(3));
+        let laser = controllerLasers.get(controller.uniqueId);
+        if (laser) {
+            MeshBuilder.CreateLines(laser.name, { points: [ray.origin, end], instance: laser });
+        } else {
+            laser = MeshBuilder.CreateLines(`controller-laser:${controller.uniqueId}`, {
+                points: [ray.origin, end],
+                updatable: true,
+            }, viewer.scene);
+            laser.color = new Color3(1, 0.72, 0.08);
+            laser.alpha = 0.85;
+            laser.isPickable = false;
+            controllerLasers.set(controller.uniqueId, laser);
+        }
+        laser.setEnabled(true);
+
+        const triggerPressed = Boolean(controller.motionController?.getComponent("xr-standard-trigger")?.pressed);
+        if (triggerPressed && !controllerTriggerStates.get(controller.uniqueId) && targetId) {
+            viewer.activateControllerControl(targetId);
+        }
+        controllerTriggerStates.set(controller.uniqueId, triggerPressed);
+    }
+
+    for (const [controllerId, laser] of controllerLasers) {
+        if (activeControllerIds.has(controllerId)) continue;
+        laser.setEnabled(false);
+        controllerTriggerStates.delete(controllerId);
+    }
+    viewer.setControllerHoverTargets([...hoveredNodeIds]);
+}
+
 function getFrameHitPoint(controller: WebXRInputSource): Vector3 | undefined {
     const viewer = sceneView;
     if (!viewer) return undefined;
@@ -471,6 +536,7 @@ function smoothPlacementToward(target: PlacementTarget, deltaSeconds: number): v
 function enableXRGrab(): void {
     if (!sceneView || grabObserver) return;
     grabObserver = sceneView.scene.onBeforeRenderObservable.add(updateXRGrab);
+    controlObserver = sceneView.scene.onBeforeRenderObservable.add(updateXRControls);
 }
 
 function disableXRGrab(): void {
@@ -478,7 +544,13 @@ function disableXRGrab(): void {
     twoHandGrab = undefined;
     grabTarget = undefined;
     if (sceneView && grabObserver) sceneView.scene.onBeforeRenderObservable.remove(grabObserver);
+    if (sceneView && controlObserver) sceneView.scene.onBeforeRenderObservable.remove(controlObserver);
     grabObserver = undefined;
+    controlObserver = undefined;
+    sceneView?.setControllerHoverTargets([]);
+    controllerTriggerStates.clear();
+    for (const laser of controllerLasers.values()) laser.dispose();
+    controllerLasers.clear();
 }
 
 function onPlacementControlsClick(event: MouseEvent): void {
@@ -870,9 +942,7 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
         const experience = await viewer.scene.createDefaultXRExperienceAsync({
             disableDefaultUI: true,
             disableTeleportation: true,
-            pointerSelectionOptions: {
-                enablePointerSelectionOnAllControllers: true,
-            },
+            disablePointerSelection: true,
         });
         xrExperience = experience;
         experience.baseExperience.onStateChangedObservable.add(state => {
@@ -881,7 +951,7 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
                 // Temporarily disabled; uncomment to restore the in-VR placement panel.
                 // createPlacementPanel();
                 enableXRGrab();
-                hint.textContent = "Grip frame to move/turn · two grips also resize";
+                hint.textContent = "Aim at a switch to highlight · trigger to toggle · grip frame to move/turn · two grips also resize";
             } else {
                 disableXRGrab();
                 hidePlacementPanel();
