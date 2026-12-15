@@ -8,10 +8,12 @@ import {
     DynamicTexture,
     Engine,
     GizmoManager,
+    Matrix,
     Mesh,
     MeshBuilder,
     PointerEventTypes,
     Quaternion,
+    Ray,
     Scene,
     StandardMaterial,
     TransformNode,
@@ -563,23 +565,57 @@ export class WamGui3DPane implements IContentRenderer{
         }
     }
 
-    adjustControllerKnob(nodeId: string, axisValue: number, deltaSeconds: number): void {
+    getControllerKnobAngle(nodeId: string, ray: Ray): number | null {
+        const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
+        const runtimeNode = this.sceneNodes.get(nodeId)
+        const body = this.sceneDocument?.nodes.find(candidate =>
+            candidate.kind === "primitive" && candidate.parent === nodeId && candidate.id.endsWith("_Body"),
+        )
+        if (
+            node?.kind !== "interactive"
+            || node.interaction.behavior !== "rotary"
+            || !runtimeNode
+            || body?.kind !== "primitive"
+        ) return null
+        const diameter = body.geometry.parameters.diameter
+        const height = body.geometry.parameters.height
+        if (!Number.isFinite(diameter) || !Number.isFinite(height) || diameter <= 0 || height <= 0) return null
+
+        const parentWorld = runtimeNode.parent?.computeWorldMatrix(true) ?? Matrix.Identity()
+        const inverseWorld = Matrix.Invert(parentWorld)
+        const localOrigin = Vector3.TransformCoordinates(ray.origin, inverseWorld)
+        const localDirection = Vector3.TransformNormal(ray.direction, inverseWorld)
+        if (Math.abs(localDirection.z) < 1e-5) return null
+        const centerX = runtimeNode.position.x + body.transform.position[0]
+        const centerY = runtimeNode.position.y + body.transform.position[1]
+        const planeZ = runtimeNode.position.z + body.transform.position[2] + height / 2
+        const distance = (planeZ - localOrigin.z) / localDirection.z
+        if (distance < 0) return null
+
+        const x = localOrigin.x + localDirection.x * distance - centerX
+        const y = localOrigin.y + localDirection.y * distance - centerY
+        const radialDistance = Math.hypot(x, y)
+        const radius = diameter / 2
+        if (radialDistance < radius * 0.18 || radialDistance > radius * 1.35) return null
+        return Math.atan2(y, x)
+    }
+
+    adjustControllerKnob(nodeId: string, angleDelta: number): void {
         const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
         if (
             node?.kind !== "interactive"
             || node.interaction.behavior !== "rotary"
-            || !Number.isFinite(axisValue)
-            || !Number.isFinite(deltaSeconds)
-            || deltaSeconds <= 0
+            || !Number.isFinite(angleDelta)
+            || Math.abs(angleDelta) < 0.003
         ) return
-        const deadZone = 0.15
-        if (Math.abs(axisValue) <= deadZone) return
-        const normalizedAxis = Math.sign(axisValue) * (Math.abs(axisValue) - deadZone) / (1 - deadZone)
-        const elapsed = Math.min(deltaSeconds, 0.05)
         const component = this.sceneComponents.get(nodeId)
         if (component) {
             const sensitivity = node.interaction.input_mapping?.sensitivity ?? 1
-            this.setComponentValue(nodeId, component, component.normalizedValue + normalizedAxis * elapsed * 0.5 * sensitivity)
+            this.setComponentValue(
+                nodeId,
+                component,
+                component.normalizedValue + angleDelta / (Math.PI * 1.5) * sensitivity,
+            )
             return
         }
         const runtimeNode = this.sceneNodes.get(nodeId)
@@ -587,7 +623,7 @@ export class WamGui3DPane implements IContentRenderer{
         const rotation = runtimeNode.rotationQuaternion?.toEulerAngles()
         const nextRotation = Math.max(
             -2.356194,
-            Math.min(2.356194, (rotation?.z ?? 0) + normalizedAxis * elapsed * 2.356194),
+            Math.min(2.356194, (rotation?.z ?? 0) + angleDelta),
         )
         runtimeNode.rotationQuaternion = Quaternion.RotationYawPitchRoll(0, 0, nextRotation)
         this.persistInteractionRotation(nodeId, runtimeNode, nextRotation)
