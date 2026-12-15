@@ -93,6 +93,18 @@ const sceneDocument = getSceneDocument();
 const toggleControlIds = new Set(sceneDocument.nodes
     .filter(node => node.kind === "interactive" && node.interaction.behavior === "toggle")
     .map(node => node.id));
+const rotaryKnobControlIds = new Set<string>();
+for (const node of sceneDocument.nodes) {
+    if (
+        node.kind === "interactive"
+        && node.interaction.behavior === "rotary"
+        && sceneDocument.nodes.some(candidate =>
+            candidate.kind === "primitive"
+            && candidate.parent === node.id
+            && candidate.id.endsWith("_Body"),
+        )
+    ) rotaryKnobControlIds.add(node.id);
+}
 
 const placementActions = [
     "closer", "up", "further", "left", "recenter", "right", "reset", "down",
@@ -369,6 +381,7 @@ function updateXRControls(): void {
     const viewer = sceneView;
     if (!experience || !viewer || experience.baseExperience.state !== WebXRState.IN_XR) {
         viewer?.releaseControllerKeyboardNotes();
+        viewer?.releaseControllerKnobClips();
         controllerRays.clear();
         controllerTriggerStates.clear();
         return;
@@ -397,10 +410,23 @@ function updateXRControls(): void {
             ? pickedMesh.metadata.sceneKeyboardNote
             : null;
         const triggerPressed = Boolean(controller.motionController?.getComponent("xr-standard-trigger")?.pressed);
+        const triggerWasPressed = controllerTriggerStates.get(controllerId) ?? false;
+        if (triggerPressed && !triggerWasPressed && keyboardNote !== null) resumeAudio();
         viewer.setKeyboardNoteFromController(controllerId, triggerPressed ? keyboardNote : null);
+        const knobTarget = pickedId && rotaryKnobControlIds.has(pickedId) ? pickedId : null;
+        viewer.setControllerKnobClip(controllerId, triggerPressed ? knobTarget : null);
+        if (triggerPressed && knobTarget) {
+            const motionController = controller.motionController;
+            const thumbstick = motionController?.getComponent("xr-standard-thumbstick")
+                ?? motionController?.getComponentIds()
+                    .map(componentId => motionController.getComponent(componentId))
+                    .find(component => component.type === "thumbstick");
+            const thumbstickAxis = thumbstick?.axes.x ?? 0;
+            viewer.adjustControllerKnob(knobTarget, thumbstickAxis, viewer.engine.getDeltaTime() / 1000);
+        }
         if (
             triggerPressed
-            && !controllerTriggerStates.get(controllerId)
+            && !triggerWasPressed
             && pickedId
             && toggleControlIds.has(pickedId)
             && !activatedNodeIds.has(pickedId)
@@ -414,6 +440,7 @@ function updateXRControls(): void {
     for (const controllerId of controllerRays.keys()) {
         if (activeControllerIds.has(controllerId)) continue;
         viewer.setKeyboardNoteFromController(controllerId, null);
+        viewer.setControllerKnobClip(controllerId, null);
         controllerRays.delete(controllerId);
         controllerTriggerStates.delete(controllerId);
     }
@@ -544,6 +571,7 @@ function disableXRGrab(): void {
     grabObserver = undefined;
     controlObserver = undefined;
     sceneView?.releaseControllerKeyboardNotes();
+    sceneView?.releaseControllerKnobClips();
     controllerRays.clear();
     controllerTriggerStates.clear();
 }
@@ -945,10 +973,11 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
         experience.baseExperience.onStateChangedObservable.add(state => {
             updateVRButton(state);
             if (state === WebXRState.IN_XR) {
+                resumeAudio();
                 // Temporarily disabled; uncomment to restore the in-VR placement panel.
                 // createPlacementPanel();
                 enableXRGrab();
-                hint.textContent = "Hold trigger on a key to play · trigger to toggle switches · grip frame to move/turn · two grips also resize";
+                hint.textContent = "Hold trigger and use the thumbstick to turn knobs · hold trigger on keys to play · trigger to toggle switches · grip frame to move/turn · two grips also resize";
             } else {
                 disableXRGrab();
                 hidePlacementPanel();

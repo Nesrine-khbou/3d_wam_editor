@@ -3,6 +3,7 @@ import { html } from "../utils/doc.ts";
 import {
     AbstractMesh,
     ArcRotateCamera,
+    Color3,
     Color4,
     DynamicTexture,
     Engine,
@@ -49,6 +50,8 @@ export class WamGui3DPane implements IContentRenderer{
     private readonly keyboardNoteSources = new Map<number, Set<string>>()
     private readonly keyboardMidiSources = new Map<number, Set<string>>()
     private readonly controllerKeyboardNotes = new Map<string, number>()
+    private readonly controllerKnobTargets = new Map<string, string>()
+    private readonly controllerKnobClips = new Map<string, { mesh: Mesh; controllers: Set<string> }>()
     private readonly visualMeshes = new Map<string, Mesh>()
     private readonly dynamicText = new Map<string, { node: SceneVisualNode; texture: DynamicTexture }>()
     private readonly valueUnsubscribers: Array<() => void> = []
@@ -135,6 +138,7 @@ export class WamGui3DPane implements IContentRenderer{
     ): void {
         this.releaseKeyboardNote()
         this.releaseControllerKeyboardNotes()
+        this.releaseControllerKnobClips()
         this.sceneDocument = document
         this.selectedSceneNode = selectedNodeId
         this.onSceneTransformStart = onTransformStart
@@ -373,6 +377,7 @@ export class WamGui3DPane implements IContentRenderer{
         document.removeEventListener("keypress", this.key_handler)
         this.releaseKeyboardNote()
         this.releaseControllerKeyboardNotes()
+        this.releaseControllerKnobClips()
         this.sceneInteractionObserver?.()
         this.sceneInteractionObserver = null
         this.midiActivityUnsubscriber?.()
@@ -496,6 +501,96 @@ export class WamGui3DPane implements IContentRenderer{
         for (const controllerId of [...this.controllerKeyboardNotes.keys()]) {
             this.setKeyboardNoteFromController(controllerId, null)
         }
+    }
+
+    setControllerKnobClip(controllerId: string, nodeId: string | null): void {
+        const previousNodeId = this.controllerKnobTargets.get(controllerId)
+        if (previousNodeId === nodeId) return
+        if (previousNodeId) {
+            const previousClip = this.controllerKnobClips.get(previousNodeId)
+            previousClip?.controllers.delete(controllerId)
+            if (previousClip?.controllers.size === 0) {
+                previousClip.mesh.material?.dispose()
+                previousClip.mesh.dispose()
+                this.controllerKnobClips.delete(previousNodeId)
+            }
+            this.controllerKnobTargets.delete(controllerId)
+        }
+        if (!nodeId) return
+
+        const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
+        const runtimeNode = this.sceneNodes.get(nodeId)
+        const body = this.sceneDocument?.nodes.find(candidate =>
+            candidate.kind === "primitive" && candidate.parent === nodeId && candidate.id.endsWith("_Body"),
+        )
+        if (
+            node?.kind !== "interactive"
+            || node.interaction.behavior !== "rotary"
+            || !runtimeNode
+            || body?.kind !== "primitive"
+        ) return
+        const diameter = body.geometry.parameters.diameter
+        const height = body.geometry.parameters.height
+        if (!Number.isFinite(diameter) || !Number.isFinite(height) || diameter <= 0 || height <= 0) return
+
+        let clip = this.controllerKnobClips.get(nodeId)
+        if (!clip) {
+            const mesh = MeshBuilder.CreateTorus(`knob-clip:${nodeId}`, {
+                diameter: diameter * 1.14,
+                thickness: Math.min(0.003, Math.max(0.0015, diameter * 0.06)),
+                tessellation: 48,
+            }, this.scene)
+            mesh.parent = runtimeNode
+            mesh.position.set(0, 0, body.transform.position[2] + height / 2 + 0.0015)
+            mesh.isPickable = false
+            const material = new StandardMaterial(`knob-clip-material:${nodeId}`, this.scene)
+            material.disableLighting = true
+            material.diffuseColor = new Color3(0.82, 0.82, 0.78)
+            material.emissiveColor = new Color3(0.28, 0.28, 0.25)
+            material.alpha = 0.88
+            material.backFaceCulling = false
+            mesh.material = material
+            clip = { mesh, controllers: new Set() }
+            this.controllerKnobClips.set(nodeId, clip)
+        }
+        clip.controllers.add(controllerId)
+        this.controllerKnobTargets.set(controllerId, nodeId)
+    }
+
+    releaseControllerKnobClips(): void {
+        for (const controllerId of [...this.controllerKnobTargets.keys()]) {
+            this.setControllerKnobClip(controllerId, null)
+        }
+    }
+
+    adjustControllerKnob(nodeId: string, axisValue: number, deltaSeconds: number): void {
+        const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
+        if (
+            node?.kind !== "interactive"
+            || node.interaction.behavior !== "rotary"
+            || !Number.isFinite(axisValue)
+            || !Number.isFinite(deltaSeconds)
+            || deltaSeconds <= 0
+        ) return
+        const deadZone = 0.15
+        if (Math.abs(axisValue) <= deadZone) return
+        const normalizedAxis = Math.sign(axisValue) * (Math.abs(axisValue) - deadZone) / (1 - deadZone)
+        const elapsed = Math.min(deltaSeconds, 0.05)
+        const component = this.sceneComponents.get(nodeId)
+        if (component) {
+            const sensitivity = node.interaction.input_mapping?.sensitivity ?? 1
+            this.setComponentValue(nodeId, component, component.normalizedValue + normalizedAxis * elapsed * 0.5 * sensitivity)
+            return
+        }
+        const runtimeNode = this.sceneNodes.get(nodeId)
+        if (!runtimeNode) return
+        const rotation = runtimeNode.rotationQuaternion?.toEulerAngles()
+        const nextRotation = Math.max(
+            -2.356194,
+            Math.min(2.356194, (rotation?.z ?? 0) + normalizedAxis * elapsed * 2.356194),
+        )
+        runtimeNode.rotationQuaternion = Quaternion.RotationYawPitchRoll(0, 0, nextRotation)
+        this.persistInteractionRotation(nodeId, runtimeNode, nextRotation)
     }
 
     private setKeyboardNoteFromSource(note: number, source: string, pressed: boolean): void {
