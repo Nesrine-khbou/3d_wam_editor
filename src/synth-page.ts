@@ -5,7 +5,6 @@ import {
     Color3,
     DynamicTexture,
     FreeCamera,
-    LinesMesh,
     Node,
     Quaternion,
     Ray,
@@ -91,6 +90,9 @@ const {
     placementToggle,
 } = getViewerElements();
 const sceneDocument = getSceneDocument();
+const toggleControlIds = new Set(sceneDocument.nodes
+    .filter(node => node.kind === "interactive" && node.interaction.behavior === "toggle")
+    .map(node => node.id));
 
 const placementActions = [
     "closer", "up", "further", "left", "recenter", "right", "reset", "down",
@@ -119,8 +121,7 @@ let placementPanel: TransformNode | undefined;
 let removePlacementPanelObserver: (() => void) | undefined;
 let grabObserver: Observer<Scene> | undefined;
 let controlObserver: Observer<Scene> | undefined;
-const controllerLasers = new Map<string, LinesMesh>();
-const controllerTriggerStates = new Map<string, boolean>();
+const controllerRays = new Map<string, Ray>();
 interface ControllerGrab {
     controllerId: string;
     startHandYaw: number;
@@ -367,8 +368,6 @@ function updateXRControls(): void {
     const viewer = sceneView;
     if (!experience || !viewer || experience.baseExperience.state !== WebXRState.IN_XR) {
         viewer?.setControllerHoverTargets([]);
-        controllerTriggerStates.clear();
-        for (const laser of controllerLasers.values()) laser.setEnabled(false);
         return;
     }
 
@@ -376,49 +375,22 @@ function updateXRControls(): void {
     const hoveredNodeIds = new Set<string>();
     for (const controller of experience.input.controllers) {
         activeControllerIds.add(controller.uniqueId);
-        const ray = new Ray(Vector3.Zero(), new Vector3(0, 0, 1));
+        let ray = controllerRays.get(controller.uniqueId);
+        if (!ray) {
+            ray = new Ray(Vector3.Zero(), new Vector3(0, 0, 1));
+            controllerRays.set(controller.uniqueId, ray);
+        }
         controller.getWorldPointerRayToRef(ray);
         const pick = viewer.scene.pickWithRay(ray);
         const pickedId = typeof pick?.pickedMesh?.metadata?.sceneInteractiveNodeId === "string"
             ? pick.pickedMesh.metadata.sceneInteractiveNodeId as string
             : null;
-        const node = pickedId
-            ? sceneDocument.nodes.find(candidate => candidate.id === pickedId)
-            : undefined;
-        const targetId = node?.kind === "interactive" && node.interaction.behavior === "toggle"
-            ? node.id
-            : null;
-        if (targetId) hoveredNodeIds.add(targetId);
-
-        const end = pick?.hit && pick.pickedPoint
-            ? pick.pickedPoint
-            : ray.origin.add(ray.direction.scale(3));
-        let laser = controllerLasers.get(controller.uniqueId);
-        if (laser) {
-            MeshBuilder.CreateLines(laser.name, { points: [ray.origin, end], instance: laser });
-        } else {
-            laser = MeshBuilder.CreateLines(`controller-laser:${controller.uniqueId}`, {
-                points: [ray.origin, end],
-                updatable: true,
-            }, viewer.scene);
-            laser.color = new Color3(1, 0.72, 0.08);
-            laser.alpha = 0.85;
-            laser.isPickable = false;
-            controllerLasers.set(controller.uniqueId, laser);
-        }
-        laser.setEnabled(true);
-
-        const triggerPressed = Boolean(controller.motionController?.getComponent("xr-standard-trigger")?.pressed);
-        if (triggerPressed && !controllerTriggerStates.get(controller.uniqueId) && targetId) {
-            viewer.activateControllerControl(targetId);
-        }
-        controllerTriggerStates.set(controller.uniqueId, triggerPressed);
+        if (pickedId && toggleControlIds.has(pickedId)) hoveredNodeIds.add(pickedId);
     }
 
-    for (const [controllerId, laser] of controllerLasers) {
+    for (const controllerId of controllerRays.keys()) {
         if (activeControllerIds.has(controllerId)) continue;
-        laser.setEnabled(false);
-        controllerTriggerStates.delete(controllerId);
+        controllerRays.delete(controllerId);
     }
     viewer.setControllerHoverTargets([...hoveredNodeIds]);
 }
@@ -548,9 +520,7 @@ function disableXRGrab(): void {
     grabObserver = undefined;
     controlObserver = undefined;
     sceneView?.setControllerHoverTargets([]);
-    controllerTriggerStates.clear();
-    for (const laser of controllerLasers.values()) laser.dispose();
-    controllerLasers.clear();
+    controllerRays.clear();
 }
 
 function onPlacementControlsClick(event: MouseEvent): void {
@@ -942,7 +912,9 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
         const experience = await viewer.scene.createDefaultXRExperienceAsync({
             disableDefaultUI: true,
             disableTeleportation: true,
-            disablePointerSelection: true,
+            pointerSelectionOptions: {
+                enablePointerSelectionOnAllControllers: true,
+            },
         });
         xrExperience = experience;
         experience.baseExperience.onStateChangedObservable.add(state => {

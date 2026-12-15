@@ -53,6 +53,7 @@ export class WamGui3DPane implements IContentRenderer{
     private readonly valueUnsubscribers: Array<() => void> = []
     private readonly sceneComponents = new Map<string, SceneComponentRuntime>()
     private controllerHoverTargets = new Set<string>()
+    private clickedControllerTarget: string | null = null
     private componentAdapter: SceneComponentAdapter | null = null
     private componentParameters: ReadonlyMap<string, SceneParameterMetadata> | null = null
     private midiActivityUnsubscriber: (() => void) | null = null
@@ -134,6 +135,7 @@ export class WamGui3DPane implements IContentRenderer{
         onTransformEnd: (nodeId: string, transform: SceneTransform) => void,
     ): void {
         this.setControllerHoverTargets([])
+        this.setClickedControllerTarget(null)
         this.releaseKeyboardNote()
         this.sceneDocument = document
         this.selectedSceneNode = selectedNodeId
@@ -220,26 +222,39 @@ export class WamGui3DPane implements IContentRenderer{
 
     setControllerHoverTargets(nodeIds: readonly string[]): void {
         const nextTargets = new Set(nodeIds)
+        if (
+            nextTargets.size === this.controllerHoverTargets.size
+            && [...nextTargets].every(nodeId => this.controllerHoverTargets.has(nodeId))
+        ) return
         const changedTargets = new Set([...this.controllerHoverTargets, ...nextTargets])
-        for (const nodeId of changedTargets) {
-            if (this.controllerHoverTargets.has(nodeId) === nextTargets.has(nodeId)) continue
+        this.controllerHoverTargets = nextTargets
+        this.updateControllerHighlights(changedTargets)
+    }
+
+    private setClickedControllerTarget(nodeId: string | null): void {
+        if (this.clickedControllerTarget === nodeId) return
+        const changedTargets = new Set<string>()
+        if (this.clickedControllerTarget) changedTargets.add(this.clickedControllerTarget)
+        if (nodeId) changedTargets.add(nodeId)
+        this.clickedControllerTarget = nodeId
+        this.updateControllerHighlights(changedTargets)
+    }
+
+    private updateControllerHighlights(nodeIds: ReadonlySet<string>): void {
+        for (const nodeId of nodeIds) {
+            const isClicked = this.clickedControllerTarget === nodeId
+            const isHighlighted = isClicked || this.controllerHoverTargets.has(nodeId)
             for (const mesh of this.primitiveMeshes.values()) {
                 if (mesh.metadata?.sceneInteractiveNodeId !== nodeId) continue
-                mesh.renderOutline = nextTargets.has(nodeId)
+                mesh.renderOutline = isHighlighted
                 if (mesh.renderOutline) {
-                    mesh.outlineColor = new Color3(1, 0.72, 0.08)
+                    mesh.outlineColor = isClicked
+                        ? new Color3(0.08, 0.42, 1)
+                        : new Color3(1, 0.72, 0.08)
                     mesh.outlineWidth = 0.06
                 }
             }
         }
-        this.controllerHoverTargets = nextTargets
-    }
-
-    activateControllerControl(nodeId: string): void {
-        const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
-        if (node?.kind !== "interactive" || node.interaction.behavior !== "toggle") return
-        const component = this.sceneComponents.get(nodeId)
-        if (component) this.setComponentValue(nodeId, component, component.normalizedValue > 0.5 ? 0 : 1)
     }
 
     setSceneMaterialAssets(assets: SceneMaterialAssets): void {
@@ -539,6 +554,7 @@ export class WamGui3DPane implements IContentRenderer{
                 const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
                 if (!runtimeNode || !node || node.kind !== "interactive") return
 
+                this.setClickedControllerTarget(node.interaction.behavior === "toggle" ? nodeId : null)
                 this.capturePointer(pointerInfo.event)
                 this.activeInteractionNode = nodeId
                 this.interactionStartPointerX = this.scene.pointerX
