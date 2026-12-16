@@ -1,6 +1,6 @@
 import "@babylonjs/loaders/glTF";
 import { initializeWamHost } from "@webaudiomodules/sdk";
-import { WebAudioModule } from "@webaudiomodules/api";
+import { WamParameterInfoMap, WebAudioModule } from "@webaudiomodules/api";
 import {
     AbstractMesh,
     Color3,
@@ -106,6 +106,7 @@ let wamInstance: WebAudioModule | undefined;
 let sceneAdapter: WamSceneAdapter | undefined;
 let hiddenWamGui: HTMLElement | undefined;
 let hiddenWamGuiHost: HTMLDivElement | undefined;
+let disposeGuiParameterBridge: (() => void) | undefined;
 let sceneView: WamGui3DPane | undefined;
 let xrExperience: WebXRDefaultExperience | undefined;
 let desktopVRCamera: FreeCamera | undefined;
@@ -188,6 +189,8 @@ const disposeViewer = (): void => {
         sceneView.engine.dispose();
         sceneView = undefined;
     }
+    disposeGuiParameterBridge?.();
+    disposeGuiParameterBridge = undefined;
     sceneAdapter?.connectProgramControlGui(null);
     sceneAdapter = undefined;
     if (wamInstance) {
@@ -1097,6 +1100,75 @@ placementControls?.addEventListener("click", onPlacementControlsClick);
 placementToggle?.addEventListener("click", onPlacementToggleClick);
 updatePlacementToggle();
 
+function bridgeGuiParameterChanges(
+    gui: HTMLElement,
+    wam: WebAudioModule,
+    parametersInfo: WamParameterInfoMap,
+): () => void {
+    interface GuiPatchConnection {
+        sendMessageToServer: (...args: unknown[]) => unknown;
+    }
+    interface GuiParameterUpdate {
+        type: "send_value";
+        id: string;
+        value: number;
+        normalized?: boolean;
+    }
+    const isGuiPatchConnection = (value: unknown): value is GuiPatchConnection =>
+        typeof value === "object" && value !== null
+        && "sendMessageToServer" in value
+        && typeof (value as GuiPatchConnection).sendMessageToServer === "function";
+    const isGuiParameterUpdate = (value: unknown): value is GuiParameterUpdate =>
+        typeof value === "object" && value !== null
+        && "type" in value && (value as GuiParameterUpdate).type === "send_value"
+        && "id" in value && typeof (value as GuiParameterUpdate).id === "string"
+        && "value" in value && typeof (value as GuiParameterUpdate).value === "number"
+        && Number.isFinite((value as GuiParameterUpdate).value);
+
+    const connections = new Map<GuiPatchConnection, {
+        original: GuiPatchConnection["sendMessageToServer"];
+        wrapped: GuiPatchConnection["sendMessageToServer"];
+    }>();
+    const visit = (element: Element): void => {
+        const candidate = (element as Element & { patchConnection?: unknown }).patchConnection;
+        if (isGuiPatchConnection(candidate) && !connections.has(candidate)) {
+            const original = candidate.sendMessageToServer;
+            const wrapped = (...args: unknown[]): unknown => {
+                const result = original.apply(candidate, args);
+                const message = args[0];
+                if (isGuiParameterUpdate(message)) {
+                    const info = parametersInfo[message.id];
+                    if (info) {
+                        const value = message.normalized ? info.denormalize(message.value) : message.value;
+                        if (value >= info.minValue && value <= info.maxValue) {
+                            void wam.audioNode.setParameterValues({
+                                [message.id]: { id: message.id, value, normalized: false },
+                            }).catch(error => {
+                                console.error(`Unable to synchronize WAM GUI parameter "${message.id}"`, error);
+                            });
+                        }
+                    }
+                }
+                return result;
+            };
+            candidate.sendMessageToServer = wrapped;
+            connections.set(candidate, { original, wrapped });
+        }
+        for (const child of element.children) visit(child);
+        const shadowRoot = (element as HTMLElement).shadowRoot;
+        if (shadowRoot) {
+            for (const child of shadowRoot.children) visit(child);
+        }
+    };
+    visit(gui);
+    return () => {
+        for (const [connection, { original, wrapped }] of connections) {
+            if (connection.sendMessageToServer !== wrapped) continue;
+            connection.sendMessageToServer = original;
+        }
+    };
+}
+
 async function showSynth(): Promise<void> {
     try {
         const viewer = new WamGui3DPane();
@@ -1131,6 +1203,7 @@ async function showSynth(): Promise<void> {
 
         const adapter = createWamSceneAdapter(instance.audioNode);
         sceneAdapter = adapter;
+        const parameterInfo = await instance.audioNode.getParameterInfo();
         try {
             const gui = await instance.createGui() as HTMLElement;
             if (gui) {
@@ -1150,6 +1223,7 @@ async function showSynth(): Promise<void> {
                 document.body.appendChild(host);
                 hiddenWamGuiHost = host;
                 hiddenWamGui = gui;
+                disposeGuiParameterBridge = bridgeGuiParameterChanges(gui, instance, parameterInfo);
                 adapter.connectProgramControlGui(gui);
             }
         } catch (error) {
