@@ -60,7 +60,7 @@ export interface KnobCursorState {
     snapped: boolean
     locked: boolean
     /** Cursor outline; defaults to the knob ring. */
-    shape?: "ring" | "switch" | "key" | "slider"
+    shape?: "ring" | "switch" | "key" | "slider" | "lamp"
     /** In-plane size and up direction for non-ring shapes. */
     width?: number
     height?: number
@@ -263,10 +263,15 @@ export class WamGui3DPane implements IContentRenderer{
         this.refreshSceneComponents()
     }
 
-    activateControllerControl(nodeId: string): void {
+    activateControllerControl(nodeId: string, selectedValue?: number): void {
         const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
-        if (node?.kind !== "interactive" || node.interaction.behavior !== "toggle") return
+        if (node?.kind !== "interactive") return
         const component = this.sceneComponents.get(nodeId)
+        if (typeof selectedValue === "number") {
+            if (component) this.setComponentValue(nodeId, component, selectedValue)
+            return
+        }
+        if (node.interaction.behavior !== "toggle") return
         if (component) {
             this.setComponentValue(nodeId, component, component.normalizedValue > 0.5 ? 0 : 1)
             return
@@ -776,7 +781,7 @@ export class WamGui3DPane implements IContentRenderer{
         material.alpha = cursor.snapped ? 0.95 : 0.7
     }
 
-    private buildCursorShapeMesh(name: string, shape: "switch" | "key" | "slider", width: number, height: number): Mesh {
+    private buildCursorShapeMesh(name: string, shape: "switch" | "key" | "slider" | "lamp", width: number, height: number): Mesh {
         const thickness = Math.min(0.004, Math.max(0.0012, Math.min(width, height) * 0.07))
         const loop = (points: Vector3[]): Vector3[] => [...points, points[0]]
         const roundedRect = (w: number, h: number, radius: number): Vector3[] => {
@@ -805,7 +810,25 @@ export class WamGui3DPane implements IContentRenderer{
             paths.push(roundedRect(width, height, Math.min(width, height) * 0.06))
         } else if (shape === "switch") {
             paths.push(roundedRect(width, height, Math.min(width, height) * 0.3))
-            paths.push([new Vector3(-width * 0.3, 0, 0), new Vector3(width * 0.3, 0, 0)])
+        } else if (shape === "lamp") {
+            const r = Math.max(width, height) / 2
+            const circle: Vector3[] = []
+            for (let step = 0; step < 28; step++) {
+                const angle = step / 28 * Math.PI * 2
+                circle.push(new Vector3(Math.cos(angle) * r, Math.sin(angle) * r, 0))
+            }
+            paths.push(loop(circle))
+            const inner = r * 1.25
+            const outer = r * 1.75
+            for (let i = 0; i < 4; i++) {
+                const angle = i * Math.PI / 2
+                const cos = Math.cos(angle)
+                const sin = Math.sin(angle)
+                paths.push([
+                    new Vector3(cos * inner, sin * inner, 0),
+                    new Vector3(cos * outer, sin * outer, 0),
+                ])
+            }
         } else {
             paths.push(roundedRect(width, height, width / 2))
             const arrow = width * 0.4
@@ -843,7 +866,7 @@ export class WamGui3DPane implements IContentRenderer{
         const parentWorld = runtimeNode.parent?.computeWorldMatrix(true) ?? Matrix.Identity()
         const axis = (x: number, y: number, z: number): Vector3 =>
             Vector3.TransformNormal(new Vector3(x, y, z), parentWorld).normalize()
-        const meshes = runtimeNode.getChildMeshes(false)
+        const meshes = runtimeNode.getChildMeshes(false).filter(mesh => mesh.isPickable)
         return this.measureCursorGeometry(meshes, axis(1, 0, 0), axis(0, 1, 0), axis(0, 0, 1), eye, 1.25)
     }
 
@@ -854,6 +877,50 @@ export class WamGui3DPane implements IContentRenderer{
             Vector3.TransformNormal(new Vector3(x, y, z), world).normalize()
         // Key boxes: x = width, y = height (press direction), z = length.
         return this.measureCursorGeometry([mesh], axis(1, 0, 0), axis(0, 0, 1), axis(0, 1, 0), eye, 1.08)
+    }
+
+    /** World-space cursor geometry around a single lamp/button mesh belonging to an interactive node. */
+    getLampCursorGeometry(nodeId: string, mesh: AbstractMesh, eye: Vector3): CursorGeometry | null {
+        const runtimeNode = this.sceneNodes.get(nodeId)
+        if (!runtimeNode) return null
+        const parentWorld = runtimeNode.parent?.computeWorldMatrix(true) ?? Matrix.Identity()
+        const axis = (x: number, y: number, z: number): Vector3 =>
+            Vector3.TransformNormal(new Vector3(x, y, z), parentWorld).normalize()
+        return this.measureCursorGeometry([mesh], axis(1, 0, 0), axis(0, 1, 0), axis(0, 0, 1), eye, 1.45)
+    }
+
+    /**
+     * Picks the closest filter lamp / multi-position button intersected by `ray` using an enlarged
+     * clickable zone (2.5× the visual lamp radius) so small lamps are easy to click in VR.
+     */
+    pickLampTarget(ray: Ray): { nodeId: string; value: number; geometry: CursorGeometry } | null {
+        const document = this.sceneDocument
+        if (!document) return null
+        let best: { nodeId: string; value: number; geometry: CursorGeometry; offset: number } | null = null
+        for (const node of document.nodes) {
+            if (node.kind !== "primitive" || typeof node.interaction_value !== "number") continue
+            const interactiveNodeId = this.findInteractiveAncestor(node.id)
+            if (!interactiveNodeId) continue
+            const runtimeNode = this.sceneNodes.get(node.id)
+            const mesh = runtimeNode?.getChildMeshes(false).find(child => child.isPickable)
+            if (!mesh) continue
+            const geometry = this.getLampCursorGeometry(interactiveNodeId, mesh, ray.origin)
+            if (!geometry) continue
+            const denom = Vector3.Dot(ray.direction, geometry.normal)
+            if (Math.abs(denom) < 1e-4) continue
+            const t = Vector3.Dot(geometry.position.subtract(ray.origin), geometry.normal) / denom
+            if (t <= 0) continue
+            const hitPoint = ray.origin.add(ray.direction.scale(t))
+            const offset = Vector3.Distance(hitPoint, geometry.position)
+            // geometry.width is diameter * 1.45, so visual radius is geometry.width / 2.9.
+            const visualRadius = Math.max(geometry.width, geometry.height) / 2.9
+            const hitRadius = visualRadius * 2.5
+            if (offset > hitRadius) continue
+            if (!best || offset < best.offset) {
+                best = { nodeId: interactiveNodeId, value: node.interaction_value, geometry, offset }
+            }
+        }
+        return best ? { nodeId: best.nodeId, value: best.value, geometry: best.geometry } : null
     }
 
     private measureCursorGeometry(
@@ -1062,7 +1129,7 @@ export class WamGui3DPane implements IContentRenderer{
 
                 const selectedValue = mesh?.metadata?.sceneInteractionValue
                 if (component && typeof selectedValue === "number") {
-                    this.setComponentValue(nodeId, component, selectedValue)
+                    if (!isXRPointer) this.setComponentValue(nodeId, component, selectedValue)
                 } else if (component && (node.interaction.behavior === "toggle" || node.interaction.behavior === "momentary")) {
                     if (node.interaction.behavior === "momentary") {
                         this.setComponentValue(nodeId, component, 1)

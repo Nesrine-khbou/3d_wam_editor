@@ -407,42 +407,73 @@ function updateXRControls(): void {
         const triggerWasPressed = controllerTriggerStates.get(controllerId) ?? false;
         const knobEngaged = knobInteraction_.isEngaged(controllerId);
         const targetMesh = pick?.hit ? pickedMesh : null;
-        if (!knobEngaged && targetMesh) {
-            // Switches and keyboard keys: the cursor takes the control's shape, blue when aimed at, orange while pressed.
-            const geometry = keyboardNote !== null
-                ? viewer.getKeyCursorGeometry(targetMesh, ray.origin)
-                : pickedId
-                    ? viewer.getNodeCursorGeometry(pickedId, ray.origin)
-                    : null;
-            if (geometry) {
+        const lampHit = !knobEngaged ? viewer.pickLampTarget(ray) : null;
+        if (!knobEngaged) {
+            // Filter lamps (enlarged hit zone), keyboard keys, and toggle switches/buttons get shaped cursors.
+            if (lampHit) {
                 viewer.setControllerKnobCursor(controllerId, {
-                    position: geometry.position,
-                    normal: geometry.normal,
-                    up: geometry.up,
-                    width: geometry.width,
-                    height: geometry.height,
-                    radius: Math.max(geometry.width, geometry.height) / 2,
-                    shape: keyboardNote !== null ? "key" : "switch",
+                    position: lampHit.geometry.position,
+                    normal: lampHit.geometry.normal,
+                    up: lampHit.geometry.up,
+                    width: lampHit.geometry.width,
+                    height: lampHit.geometry.height,
+                    radius: Math.max(lampHit.geometry.width, lampHit.geometry.height) / 2,
+                    shape: "lamp",
                     snapped: true,
                     locked: triggerPressed,
                 });
+            } else if (targetMesh && keyboardNote !== null) {
+                const geometry = viewer.getKeyCursorGeometry(targetMesh, ray.origin);
+                if (geometry) {
+                    viewer.setControllerKnobCursor(controllerId, {
+                        position: geometry.position,
+                        normal: geometry.normal,
+                        up: geometry.up,
+                        width: geometry.width,
+                        height: geometry.height,
+                        radius: Math.max(geometry.width, geometry.height) / 2,
+                        shape: "key",
+                        snapped: true,
+                        locked: triggerPressed,
+                    });
+                } else {
+                    viewer.setControllerKnobCursor(controllerId, null);
+                }
+            } else if (targetMesh && pickedId && toggleControlIds.has(pickedId)) {
+                const geometry = viewer.getNodeCursorGeometry(pickedId, ray.origin);
+                if (geometry) {
+                    viewer.setControllerKnobCursor(controllerId, {
+                        position: geometry.position,
+                        normal: geometry.normal,
+                        up: geometry.up,
+                        width: geometry.width,
+                        height: geometry.height,
+                        radius: Math.max(geometry.width, geometry.height) / 2,
+                        shape: "switch",
+                        snapped: true,
+                        locked: triggerPressed,
+                    });
+                } else {
+                    viewer.setControllerKnobCursor(controllerId, null);
+                }
             } else {
                 viewer.setControllerKnobCursor(controllerId, null);
-            }        } else if (!knobEngaged) {
-            viewer.setControllerKnobCursor(controllerId, null);
+            }
         }
-        if (triggerPressed && !triggerWasPressed && keyboardNote !== null && !knobEngaged) resumeAudio();
-        viewer.setKeyboardNoteFromController(controllerId, knobEngaged ? null : triggerPressed ? keyboardNote : null);
+        if (triggerPressed && !triggerWasPressed && keyboardNote !== null && !knobEngaged && !lampHit) resumeAudio();
+        viewer.setKeyboardNoteFromController(controllerId, knobEngaged || lampHit ? null : triggerPressed ? keyboardNote : null);
         if (
             triggerPressed
             && !triggerWasPressed
             && !knobEngaged
-            && pickedId
-            && toggleControlIds.has(pickedId)
-            && !activatedNodeIds.has(pickedId)
         ) {
-            viewer.activateControllerControl(pickedId);
-            activatedNodeIds.add(pickedId);
+            if (lampHit && !activatedNodeIds.has(lampHit.nodeId)) {
+                viewer.activateControllerControl(lampHit.nodeId, lampHit.value);
+                activatedNodeIds.add(lampHit.nodeId);
+            } else if (pickedId && toggleControlIds.has(pickedId) && !activatedNodeIds.has(pickedId)) {
+                viewer.activateControllerControl(pickedId);
+                activatedNodeIds.add(pickedId);
+            }
         }
         controllerTriggerStates.set(controllerId, triggerPressed);
     }
