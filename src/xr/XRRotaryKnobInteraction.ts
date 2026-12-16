@@ -142,21 +142,35 @@ export class XRRotaryKnobInteraction {
             }
         }
 
-        // Ring cursor.
-        if (locked) {
-            this.viewer.setControllerKnobCursor(controllerId, {
-                position: locked.center, normal: locked.normal, radius: locked.radius, snapped: true, locked: true,
-            });
-        } else if (hover) {
-            this.viewer.setControllerKnobCursor(controllerId, {
-                position: hover.snapped ? hover.target.center : hover.point,
-                normal: hover.target.normal,
-                radius: hover.target.radius,
-                snapped: hover.snapped,
-                locked: false,
-            });
-        } else {
-            this.viewer.setControllerKnobCursor(controllerId, null);
+        // Cursor: a ring for knobs, a capsule with arrows for sliders.
+        const cursorTarget = locked ?? hover?.target;
+        if (cursorTarget) {
+            const isLocked = Boolean(locked);
+            const snapped = isLocked || Boolean(hover?.snapped);
+            const geometry = cursorTarget.kind === "slider"
+                ? this.viewer.getNodeCursorGeometry(cursorTarget.nodeId, this.ray.origin)
+                : null;
+            if (geometry) {
+                this.viewer.setControllerKnobCursor(controllerId, {
+                    position: geometry.position,
+                    normal: geometry.normal,
+                    up: geometry.up,
+                    width: geometry.width,
+                    height: geometry.height,
+                    radius: cursorTarget.radius,
+                    shape: "slider",
+                    snapped: true,
+                    locked: isLocked,
+                });
+            } else {
+                this.viewer.setControllerKnobCursor(controllerId, {
+                    position: snapped ? cursorTarget.center : hover!.point,
+                    normal: cursorTarget.normal,
+                    radius: cursorTarget.radius,
+                    snapped,
+                    locked: isLocked,
+                });
+            }
         }
     }
 

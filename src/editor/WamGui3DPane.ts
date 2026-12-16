@@ -59,6 +59,20 @@ export interface KnobCursorState {
     radius: number
     snapped: boolean
     locked: boolean
+    /** Cursor outline; defaults to the knob ring. */
+    shape?: "ring" | "switch" | "key" | "slider"
+    /** In-plane size and up direction for non-ring shapes. */
+    width?: number
+    height?: number
+    up?: Vector3
+}
+
+export interface CursorGeometry {
+    position: Vector3
+    normal: Vector3
+    up: Vector3
+    width: number
+    height: number
 }
 
 export class WamGui3DPane implements IContentRenderer{
@@ -76,7 +90,7 @@ export class WamGui3DPane implements IContentRenderer{
     private readonly keyboardNoteSources = new Map<number, Set<string>>()
     private readonly keyboardMidiSources = new Map<number, Set<string>>()
     private readonly controllerKeyboardNotes = new Map<string, number>()
-    private readonly controllerKnobCursors = new Map<string, { mesh: Mesh; material: StandardMaterial }>()
+    private readonly controllerKnobCursors = new Map<string, { mesh: Mesh; material: StandardMaterial; shape: string; width: number; height: number }>()
     private readonly controllerKnobTargets = new Map<string, string>()
     private readonly controllerKnobClips = new Map<string, { mesh: Mesh; controllers: Set<string> }>()
     private readonly visualMeshes = new Map<string, Mesh>()
@@ -688,46 +702,70 @@ export class WamGui3DPane implements IContentRenderer{
     }
 
     /**
-     * Shows (or hides, when `cursor` is null) the circular ring cursor of a controller laser.
-     * `snapped` rings sit on the knob center and surround the knob; free rings follow the ray hit point.
+     * Shows (or hides, when `cursor` is null) the cursor of a controller laser.
+     * The cursor morphs into the shape of the targeted control: a ring for knobs, a capsule with
+     * arrows for sliders, a rocker outline for switches and a sharp rectangle for keyboard keys.
      */
     setControllerKnobCursor(controllerId: string, cursor: KnobCursorState | null): void {
         let entry = this.controllerKnobCursors.get(controllerId)
         if (!cursor) {
             if (entry) {
-                entry.mesh.material?.dispose()
                 entry.mesh.dispose()
+                entry.material.dispose()
                 this.controllerKnobCursors.delete(controllerId)
             }
             return
         }
+        const shape = cursor.shape ?? "ring"
+        const width = cursor.width ?? 0
+        const height = cursor.height ?? 0
         if (!entry) {
-            const mesh = MeshBuilder.CreateTorus(`knob-cursor:${controllerId}`, {
-                diameter: 1,
-                thickness: 0.07,
-                tessellation: 48,
-            }, this.scene)
-            mesh.isPickable = false
-            mesh.renderingGroupId = 1
             const material = new StandardMaterial(`knob-cursor-material:${controllerId}`, this.scene)
             material.disableLighting = true
             material.backFaceCulling = false
             material.disableDepthWrite = true
-            mesh.material = material
-            entry = { mesh, material }
+            entry = { mesh: null as unknown as Mesh, material, shape: "none", width: 0, height: 0 }
             this.controllerKnobCursors.set(controllerId, entry)
         }
+        const changed = entry.shape !== shape
+            || (shape !== "ring" && (Math.abs(entry.width - width) > entry.width * 0.03 || Math.abs(entry.height - height) > entry.height * 0.03))
+        if (changed) {
+            entry.mesh?.dispose()
+            entry.mesh = shape === "ring"
+                ? MeshBuilder.CreateTorus(`knob-cursor:${controllerId}`, { diameter: 1, thickness: 0.07, tessellation: 48 }, this.scene)
+                : this.buildCursorShapeMesh(`knob-cursor:${controllerId}`, shape, width, height)
+            entry.mesh.isPickable = false
+            entry.mesh.renderingGroupId = 1
+            entry.mesh.material = entry.material
+            entry.shape = shape
+            entry.width = width
+            entry.height = height
+        }
         const { mesh, material } = entry
-        const diameter = cursor.snapped ? cursor.radius * 2.5 : Math.max(cursor.radius * 0.7, 0.012)
         mesh.position.copyFrom(cursor.position)
-        mesh.scaling.setAll(diameter)
-        // A torus lies in its local XZ plane (axis = +Y); align that axis with the knob normal.
-        const axis = Vector3.Cross(new Vector3(0, 1, 0), cursor.normal)
-        const axisLength = axis.length()
-        const dot = Math.max(-1, Math.min(1, Vector3.Dot(new Vector3(0, 1, 0), cursor.normal)))
-        mesh.rotationQuaternion = axisLength < 1e-6
-            ? (dot >= 0 ? Quaternion.Identity() : Quaternion.RotationAxis(new Vector3(1, 0, 0), Math.PI))
-            : Quaternion.RotationAxis(axis.scale(1 / axisLength), Math.acos(dot))
+        if (shape === "ring") {
+            const diameter = cursor.snapped ? cursor.radius * 2.5 : Math.max(cursor.radius * 0.7, 0.012)
+            mesh.scaling.setAll(diameter)
+            // A torus lies in its local XZ plane (axis = +Y); align that axis with the knob normal.
+            const axis = Vector3.Cross(new Vector3(0, 1, 0), cursor.normal)
+            const axisLength = axis.length()
+            const dot = Math.max(-1, Math.min(1, Vector3.Dot(new Vector3(0, 1, 0), cursor.normal)))
+            mesh.rotationQuaternion = axisLength < 1e-6
+                ? (dot >= 0 ? Quaternion.Identity() : Quaternion.RotationAxis(new Vector3(1, 0, 0), Math.PI))
+                : Quaternion.RotationAxis(axis.scale(1 / axisLength), Math.acos(dot))
+        } else {
+            // Shape meshes are built in the XY plane facing +Z: orient Z to the normal and Y to `up`.
+            mesh.scaling.setAll(1)
+            const z = cursor.normal.normalizeToNew()
+            let y = (cursor.up ?? new Vector3(0, 1, 0)).clone()
+            y.subtractInPlace(z.scale(Vector3.Dot(y, z)))
+            if (y.lengthSquared() < 1e-8) y = Math.abs(z.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)
+            y.normalize()
+            const x = Vector3.Cross(y, z).normalize()
+            const matrix = new Matrix()
+            Matrix.FromXYZAxesToRef(x, y, z, matrix)
+            mesh.rotationQuaternion = Quaternion.FromRotationMatrix(matrix)
+        }
         const color = cursor.locked
             ? new Color3(1, 0.62, 0.1)
             : cursor.snapped
@@ -736,6 +774,123 @@ export class WamGui3DPane implements IContentRenderer{
         material.emissiveColor = color
         material.diffuseColor = color
         material.alpha = cursor.snapped ? 0.95 : 0.7
+    }
+
+    private buildCursorShapeMesh(name: string, shape: "switch" | "key" | "slider", width: number, height: number): Mesh {
+        const thickness = Math.min(0.004, Math.max(0.0012, Math.min(width, height) * 0.07))
+        const loop = (points: Vector3[]): Vector3[] => [...points, points[0]]
+        const roundedRect = (w: number, h: number, radius: number): Vector3[] => {
+            const r = Math.max(0, Math.min(radius, w / 2, h / 2))
+            const points: Vector3[] = []
+            const corners: Array<[number, number, number]> = [
+                [w / 2 - r, h / 2 - r, 0],
+                [-w / 2 + r, h / 2 - r, Math.PI / 2],
+                [-w / 2 + r, -h / 2 + r, Math.PI],
+                [w / 2 - r, -h / 2 + r, Math.PI * 1.5],
+            ]
+            for (const [cx, cy, start] of corners) {
+                if (r < 1e-6) {
+                    points.push(new Vector3(cx, cy, 0))
+                    continue
+                }
+                for (let step = 0; step <= 6; step++) {
+                    const angle = start + step / 6 * Math.PI / 2
+                    points.push(new Vector3(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r, 0))
+                }
+            }
+            return loop(points)
+        }
+        const paths: Vector3[][] = []
+        if (shape === "key") {
+            paths.push(roundedRect(width, height, Math.min(width, height) * 0.06))
+        } else if (shape === "switch") {
+            paths.push(roundedRect(width, height, Math.min(width, height) * 0.3))
+            paths.push([new Vector3(-width * 0.3, 0, 0), new Vector3(width * 0.3, 0, 0)])
+        } else {
+            paths.push(roundedRect(width, height, width / 2))
+            const arrow = width * 0.4
+            const gap = width * 0.3
+            paths.push([
+                new Vector3(-arrow, height / 2 + gap, 0),
+                new Vector3(0, height / 2 + gap + arrow, 0),
+                new Vector3(arrow, height / 2 + gap, 0),
+            ])
+            paths.push([
+                new Vector3(-arrow, -height / 2 - gap, 0),
+                new Vector3(0, -height / 2 - gap - arrow, 0),
+                new Vector3(arrow, -height / 2 - gap, 0),
+            ])
+        }
+        const parts = paths.map((path, index) => MeshBuilder.CreateTube(`${name}:${index}`, {
+            path,
+            radius: thickness / 2,
+            tessellation: 6,
+            cap: Mesh.CAP_ALL,
+        }, this.scene))
+        const merged = Mesh.MergeMeshes(parts, true, true)
+        if (!merged) throw new Error("Unable to build the controller cursor shape")
+        merged.name = name
+        return merged
+    }
+
+    /**
+     * World-space cursor geometry around the visual parts of an interactive node (switch, slider...),
+     * lying on the face turned toward `eye`.
+     */
+    getNodeCursorGeometry(nodeId: string, eye: Vector3): CursorGeometry | null {
+        const runtimeNode = this.sceneNodes.get(nodeId)
+        if (!runtimeNode) return null
+        const parentWorld = runtimeNode.parent?.computeWorldMatrix(true) ?? Matrix.Identity()
+        const axis = (x: number, y: number, z: number): Vector3 =>
+            Vector3.TransformNormal(new Vector3(x, y, z), parentWorld).normalize()
+        const meshes = runtimeNode.getChildMeshes(false)
+        return this.measureCursorGeometry(meshes, axis(1, 0, 0), axis(0, 1, 0), axis(0, 0, 1), eye, 1.25)
+    }
+
+    /** World-space cursor geometry on the top face of a keyboard key mesh. */
+    getKeyCursorGeometry(mesh: AbstractMesh, eye: Vector3): CursorGeometry | null {
+        const world = mesh.computeWorldMatrix(true)
+        const axis = (x: number, y: number, z: number): Vector3 =>
+            Vector3.TransformNormal(new Vector3(x, y, z), world).normalize()
+        // Key boxes: x = width, y = height (press direction), z = length.
+        return this.measureCursorGeometry([mesh], axis(1, 0, 0), axis(0, 0, 1), axis(0, 1, 0), eye, 1.08)
+    }
+
+    private measureCursorGeometry(
+        meshes: AbstractMesh[],
+        xAxis: Vector3,
+        yAxis: Vector3,
+        zAxis: Vector3,
+        eye: Vector3,
+        padding: number,
+    ): CursorGeometry | null {
+        if (meshes.length === 0) return null
+        const range = { x: [Infinity, -Infinity], y: [Infinity, -Infinity], z: [Infinity, -Infinity] }
+        for (const mesh of meshes) {
+            mesh.computeWorldMatrix(true)
+            for (const corner of mesh.getBoundingInfo().boundingBox.vectorsWorld) {
+                const x = Vector3.Dot(corner, xAxis)
+                const y = Vector3.Dot(corner, yAxis)
+                const z = Vector3.Dot(corner, zAxis)
+                range.x = [Math.min(range.x[0], x), Math.max(range.x[1], x)]
+                range.y = [Math.min(range.y[0], y), Math.max(range.y[1], y)]
+                range.z = [Math.min(range.z[0], z), Math.max(range.z[1], z)]
+            }
+        }
+        if (!Number.isFinite(range.x[0])) return null
+        const mid = (pair: number[]): number => (pair[0] + pair[1]) / 2
+        const base = xAxis.scale(mid(range.x)).add(yAxis.scale(mid(range.y))).add(zAxis.scale(mid(range.z)))
+        const facingFront = Vector3.Dot(zAxis, eye.subtract(base)) >= 0
+        const normal = facingFront ? zAxis.clone() : zAxis.scale(-1)
+        const faceZ = facingFront ? range.z[1] : range.z[0]
+        const position = xAxis.scale(mid(range.x)).add(yAxis.scale(mid(range.y))).add(zAxis.scale(faceZ)).add(normal.scale(0.003))
+        return {
+            position,
+            normal,
+            up: yAxis.clone(),
+            width: Math.max((range.x[1] - range.x[0]) * padding, 0.008),
+            height: Math.max((range.y[1] - range.y[0]) * padding, 0.008),
+        }
     }
 
     getControllerKnobAngle(nodeId: string, ray: Ray): number | null {
