@@ -1,3 +1,4 @@
+import "@babylonjs/loaders/glTF";
 import { initializeWamHost } from "@webaudiomodules/sdk";
 import { WebAudioModule } from "@webaudiomodules/api";
 import {
@@ -21,6 +22,7 @@ import type { WebXRInputSource } from "@babylonjs/core/XR/webXRInputSource";
 import { createWamSceneAdapter, readWamParameterMetadata } from "./scene/WamSceneAdapter.ts";
 import { Pro54Example } from "./examples/pro54.ts";
 import { WamGui3DPane } from "./editor/WamGui3DPane.ts";
+import { XRRotaryKnobInteraction } from "./xr/XRRotaryKnobInteraction.ts";
 import type { WamGuiSceneDocument } from "./descriptor/WamGuiScene.ts";
 import type { WebXRDefaultExperience } from "@babylonjs/core/XR/webXRDefaultExperience";
 
@@ -93,19 +95,6 @@ const sceneDocument = getSceneDocument();
 const toggleControlIds = new Set(sceneDocument.nodes
     .filter(node => node.kind === "interactive" && node.interaction.behavior === "toggle")
     .map(node => node.id));
-const rotaryKnobControlIds = new Set<string>();
-for (const node of sceneDocument.nodes) {
-    if (
-        node.kind === "interactive"
-        && node.interaction.behavior === "rotary"
-        && sceneDocument.nodes.some(candidate =>
-            candidate.kind === "primitive"
-            && candidate.parent === node.id
-            && candidate.id.endsWith("_Body"),
-        )
-    ) rotaryKnobControlIds.add(node.id);
-}
-
 const placementActions = [
     "closer", "up", "further", "left", "recenter", "right", "reset", "down",
 ] as const;
@@ -133,10 +122,9 @@ let placementPanel: TransformNode | undefined;
 let removePlacementPanelObserver: (() => void) | undefined;
 let grabObserver: Observer<Scene> | undefined;
 let controlObserver: Observer<Scene> | undefined;
+let knobInteraction: XRRotaryKnobInteraction | undefined;
 const controllerRays = new Map<string, Ray>();
 const controllerTriggerStates = new Map<string, boolean>();
-const controllerKnobGrabs = new Map<string, string>();
-const controllerKnobAngles = new Map<string, { nodeId: string; angle: number }>();
 interface ControllerGrab {
     controllerId: string;
     startHandYaw: number;
@@ -384,13 +372,15 @@ function updateXRControls(): void {
     if (!experience || !viewer || experience.baseExperience.state !== WebXRState.IN_XR) {
         viewer?.releaseControllerKeyboardNotes();
         viewer?.releaseControllerKnobClips();
+        knobInteraction?.reset();
         controllerRays.clear();
         controllerTriggerStates.clear();
-        controllerKnobGrabs.clear();
-        controllerKnobAngles.clear();
         return;
     }
 
+    knobInteraction ??= new XRRotaryKnobInteraction(viewer);
+    const knobInteraction_ = knobInteraction;
+    knobInteraction_.update(experience.input.controllers, viewer.engine.getDeltaTime() / 1000);
     const activeControllerIds = new Set<string>();
     const activatedNodeIds = new Set<string>();
     for (const controller of experience.input.controllers) {
@@ -415,34 +405,13 @@ function updateXRControls(): void {
             : null;
         const triggerPressed = Boolean(controller.motionController?.getComponent("xr-standard-trigger")?.pressed);
         const triggerWasPressed = controllerTriggerStates.get(controllerId) ?? false;
-        const pickedKnobTarget = pickedId && rotaryKnobControlIds.has(pickedId) ? pickedId : null;
-        if (triggerPressed && !triggerWasPressed && pickedKnobTarget) {
-            controllerKnobGrabs.set(controllerId, pickedKnobTarget);
-        } else if (!triggerPressed) {
-            controllerKnobGrabs.delete(controllerId);
-            controllerKnobAngles.delete(controllerId);
-        }
-        const knobTarget = triggerPressed ? controllerKnobGrabs.get(controllerId) ?? null : null;
-        if (knobTarget) {
-            const angle = viewer.getControllerKnobAngle(knobTarget, ray);
-            const previousAngle = controllerKnobAngles.get(controllerId);
-            if (angle === null) {
-                controllerKnobAngles.delete(controllerId);
-            } else {
-                if (previousAngle?.nodeId === knobTarget) {
-                    viewer.adjustControllerKnob(knobTarget, normalizedAngle(angle - previousAngle.angle));
-                }
-                controllerKnobAngles.set(controllerId, { nodeId: knobTarget, angle });
-            }
-        } else {
-            controllerKnobAngles.delete(controllerId);
-        }
-        viewer.setControllerKnobClip(controllerId, knobTarget);
-        if (triggerPressed && !triggerWasPressed && keyboardNote !== null && !knobTarget) resumeAudio();
-        viewer.setKeyboardNoteFromController(controllerId, knobTarget ? null : triggerPressed ? keyboardNote : null);
+        const knobEngaged = knobInteraction_.isEngaged(controllerId);
+        if (triggerPressed && !triggerWasPressed && keyboardNote !== null && !knobEngaged) resumeAudio();
+        viewer.setKeyboardNoteFromController(controllerId, knobEngaged ? null : triggerPressed ? keyboardNote : null);
         if (
             triggerPressed
             && !triggerWasPressed
+            && !knobEngaged
             && pickedId
             && toggleControlIds.has(pickedId)
             && !activatedNodeIds.has(pickedId)
@@ -459,8 +428,6 @@ function updateXRControls(): void {
         viewer.setControllerKnobClip(controllerId, null);
         controllerRays.delete(controllerId);
         controllerTriggerStates.delete(controllerId);
-        controllerKnobGrabs.delete(controllerId);
-        controllerKnobAngles.delete(controllerId);
     }
 }
 
@@ -590,6 +557,8 @@ function disableXRGrab(): void {
     controlObserver = undefined;
     sceneView?.releaseControllerKeyboardNotes();
     sceneView?.releaseControllerKnobClips();
+    knobInteraction?.reset();
+    knobInteraction = undefined;
     controllerRays.clear();
     controllerTriggerStates.clear();
 }
@@ -995,7 +964,7 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
                 // Temporarily disabled; uncomment to restore the in-VR placement panel.
                 // createPlacementPanel();
                 enableXRGrab();
-                hint.textContent = "Hold trigger on a knob and move the ray around its edge to turn it · hold trigger on keys to play · trigger to toggle switches · grip frame to move/turn · two grips also resize";
+                hint.textContent = "Point at a knob until the ring snaps on, hold trigger to lock it, then use the thumbstick to turn it · hold trigger on keys to play · trigger to toggle switches · grip frame to move/turn · two grips also resize";
             } else {
                 disableXRGrab();
                 hidePlacementPanel();

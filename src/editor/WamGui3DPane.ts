@@ -37,6 +37,24 @@ import { formatSceneValueDisplay } from "../scene/SceneValueDisplay.ts";
 import { drawSceneText, getSceneTextTextureSize } from "../scene/SceneTextRenderer.ts";
 
 
+export interface RotaryKnobTarget {
+    nodeId: string
+    /** World-space center of the knob's front face. */
+    center: Vector3
+    /** Unit world-space normal of the front face. */
+    normal: Vector3
+    /** World-space radius. */
+    radius: number
+}
+
+export interface KnobCursorState {
+    position: Vector3
+    normal: Vector3
+    radius: number
+    snapped: boolean
+    locked: boolean
+}
+
 export class WamGui3DPane implements IContentRenderer{
     
     element = html.a`<div class="center_pane"></div>`
@@ -52,6 +70,7 @@ export class WamGui3DPane implements IContentRenderer{
     private readonly keyboardNoteSources = new Map<number, Set<string>>()
     private readonly keyboardMidiSources = new Map<number, Set<string>>()
     private readonly controllerKeyboardNotes = new Map<string, number>()
+    private readonly controllerKnobCursors = new Map<string, { mesh: Mesh; material: StandardMaterial }>()
     private readonly controllerKnobTargets = new Map<string, string>()
     private readonly controllerKnobClips = new Map<string, { mesh: Mesh; controllers: Set<string> }>()
     private readonly visualMeshes = new Map<string, Mesh>()
@@ -563,6 +582,116 @@ export class WamGui3DPane implements IContentRenderer{
         for (const controllerId of [...this.controllerKnobTargets.keys()]) {
             this.setControllerKnobClip(controllerId, null)
         }
+        for (const controllerId of [...this.controllerKnobCursors.keys()]) {
+            this.setControllerKnobCursor(controllerId, null)
+        }
+    }
+
+    /** World-space description of every rotary knob that can be dialed from a distance. */
+    getRotaryKnobTargets(): RotaryKnobTarget[] {
+        const targets: RotaryKnobTarget[] = []
+        const document = this.sceneDocument
+        if (!document) return targets
+        for (const node of document.nodes) {
+            if (node.kind !== "interactive" || node.interaction.behavior !== "rotary") continue
+            const runtimeNode = this.sceneNodes.get(node.id)
+            const body = document.nodes.find(candidate =>
+                candidate.kind === "primitive" && candidate.parent === node.id && candidate.id.endsWith("_Body"),
+            )
+            if (!runtimeNode || body?.kind !== "primitive") continue
+            const diameter = body.geometry.parameters.diameter
+            const height = body.geometry.parameters.height
+            if (!Number.isFinite(diameter) || !Number.isFinite(height) || diameter <= 0 || height <= 0) continue
+            const parentWorld = runtimeNode.parent?.computeWorldMatrix(true) ?? Matrix.Identity()
+            const local = new Vector3(
+                runtimeNode.position.x + body.transform.position[0],
+                runtimeNode.position.y + body.transform.position[1],
+                runtimeNode.position.z + body.transform.position[2] + height / 2,
+            )
+            const center = Vector3.TransformCoordinates(local, parentWorld)
+            const normal = Vector3.TransformNormal(new Vector3(0, 0, 1), parentWorld)
+            const scale = normal.length()
+            if (scale < 1e-9) continue
+            normal.scaleInPlace(1 / scale)
+            targets.push({ nodeId: node.id, center, normal, radius: diameter / 2 * scale })
+        }
+        return targets
+    }
+
+    getKnobNormalizedValue(nodeId: string): number | null {
+        const component = this.sceneComponents.get(nodeId)
+        if (component) return component.normalizedValue
+        const runtimeNode = this.sceneNodes.get(nodeId)
+        if (!runtimeNode) return null
+        const z = runtimeNode.rotationQuaternion?.toEulerAngles().z ?? runtimeNode.rotation.z
+        return Math.max(0, Math.min(1, (z + 2.356194) / (2 * 2.356194)))
+    }
+
+    /** Sets a knob to a normalized value (clamped to its minimum/maximum limits). */
+    setKnobNormalizedValue(nodeId: string, value: number): void {
+        if (!Number.isFinite(value)) return
+        const clamped = Math.max(0, Math.min(1, value))
+        const component = this.sceneComponents.get(nodeId)
+        if (component) {
+            this.setComponentValue(nodeId, component, clamped)
+            return
+        }
+        const runtimeNode = this.sceneNodes.get(nodeId)
+        if (!runtimeNode) return
+        const angle = (clamped * 2 - 1) * 2.356194
+        runtimeNode.rotationQuaternion = Quaternion.RotationYawPitchRoll(0, 0, angle)
+        this.persistInteractionRotation(nodeId, runtimeNode, angle)
+    }
+
+    /**
+     * Shows (or hides, when `cursor` is null) the circular ring cursor of a controller laser.
+     * `snapped` rings sit on the knob center and surround the knob; free rings follow the ray hit point.
+     */
+    setControllerKnobCursor(controllerId: string, cursor: KnobCursorState | null): void {
+        let entry = this.controllerKnobCursors.get(controllerId)
+        if (!cursor) {
+            if (entry) {
+                entry.mesh.material?.dispose()
+                entry.mesh.dispose()
+                this.controllerKnobCursors.delete(controllerId)
+            }
+            return
+        }
+        if (!entry) {
+            const mesh = MeshBuilder.CreateTorus(`knob-cursor:${controllerId}`, {
+                diameter: 1,
+                thickness: 0.07,
+                tessellation: 48,
+            }, this.scene)
+            mesh.isPickable = false
+            mesh.renderingGroupId = 1
+            const material = new StandardMaterial(`knob-cursor-material:${controllerId}`, this.scene)
+            material.disableLighting = true
+            material.backFaceCulling = false
+            material.disableDepthWrite = true
+            mesh.material = material
+            entry = { mesh, material }
+            this.controllerKnobCursors.set(controllerId, entry)
+        }
+        const { mesh, material } = entry
+        const diameter = cursor.snapped ? cursor.radius * 2.5 : Math.max(cursor.radius * 0.7, 0.012)
+        mesh.position.copyFrom(cursor.position)
+        mesh.scaling.setAll(diameter)
+        // A torus lies in its local XZ plane (axis = +Y); align that axis with the knob normal.
+        const axis = Vector3.Cross(new Vector3(0, 1, 0), cursor.normal)
+        const axisLength = axis.length()
+        const dot = Math.max(-1, Math.min(1, Vector3.Dot(new Vector3(0, 1, 0), cursor.normal)))
+        mesh.rotationQuaternion = axisLength < 1e-6
+            ? (dot >= 0 ? Quaternion.Identity() : Quaternion.RotationAxis(new Vector3(1, 0, 0), Math.PI))
+            : Quaternion.RotationAxis(axis.scale(1 / axisLength), Math.acos(dot))
+        const color = cursor.locked
+            ? new Color3(1, 0.62, 0.1)
+            : cursor.snapped
+                ? new Color3(0.2, 0.9, 1)
+                : new Color3(1, 1, 1)
+        material.emissiveColor = color
+        material.diffuseColor = color
+        material.alpha = cursor.snapped ? 0.95 : 0.7
     }
 
     getControllerKnobAngle(nodeId: string, ray: Ray): number | null {
