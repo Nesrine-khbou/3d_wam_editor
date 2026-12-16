@@ -26,6 +26,7 @@ import { WamGui3DPane } from "./editor/WamGui3DPane.ts";
 import { XRRotaryKnobInteraction } from "./xr/XRRotaryKnobInteraction.ts";
 import type { WamGuiSceneDocument } from "./descriptor/WamGuiScene.ts";
 import type { WebXRDefaultExperience } from "@babylonjs/core/XR/webXRDefaultExperience";
+import type { WebXRCamera } from "@babylonjs/core/XR/webXRCamera";
 
 function getViewerElements(): {
     sceneHost: HTMLDivElement;
@@ -122,12 +123,26 @@ let placementPosition = Vector3.Zero();
 let placementCenter = Vector3.Zero();
 let placementScale = 1;
 let placementRotation = Quaternion.Identity();
+let placementAnchorForward = new Vector3(0, 0, -1);
+let placementAnchorYaw = 0;
 let placementPanelOpen = true;
 let placementPanel: TransformNode | undefined;
 let removePlacementPanelObserver: (() => void) | undefined;
 let grabObserver: Observer<Scene> | undefined;
 let controlObserver: Observer<Scene> | undefined;
+let xrInitialPoseObserver: Observer<WebXRCamera> | undefined;
 let knobInteraction: XRRotaryKnobInteraction | undefined;
+
+const INITIAL_VR_SYNTH_DISTANCE = 1.15;
+const INITIAL_VR_SYNTH_HEIGHT_OFFSET = -0.22;
+const INITIAL_DESKTOP_CAMERA_RADIUS = 1.35;
+const MIN_SYNTH_DISTANCE = 0.55;
+const MAX_SYNTH_DISTANCE = 2.2;
+const MAX_SYNTH_SIDE_ANGLE = Math.PI / 3; // ±60° arc in front of the user (never 360°)
+const MAX_SYNTH_SIDE_OFFSET = 1.2;
+const MAX_SYNTH_YAW_OFFSET = Math.PI / 3; // ±60° rotation limit
+const MIN_SYNTH_HEIGHT_OFFSET = -0.85;
+const MAX_SYNTH_HEIGHT_OFFSET = 0.55;
 const controllerRays = new Map<string, Ray>();
 const controllerTriggerStates = new Map<string, boolean>();
 interface ControllerGrab {
@@ -181,6 +196,10 @@ const disposeViewer = (): void => {
     disableXRGrab();
     hidePlacementPanel();
     if (desktopVRActive) setDesktopVR(false);
+    if (xrExperience && xrInitialPoseObserver) {
+        xrExperience.baseExperience.onInitialXRPoseSetObservable.remove(xrInitialPoseObserver);
+        xrInitialPoseObserver = undefined;
+    }
     xrExperience?.dispose();
     xrExperience = undefined;
     if (sceneView) {
@@ -244,36 +263,108 @@ function applyPlacementTransform(): void {
     sceneView?.setSceneRootTransform(placementPosition, placementScale, placementRotation);
 }
 
+function getHorizontalForward(camera: NonNullable<NonNullable<WamGui3DPane["scene"]>["activeCamera"]>): Vector3 {
+    const forward = camera.getDirection(new Vector3(0, 0, 1));
+    forward.y = 0;
+    if (forward.lengthSquared() < 1e-6) forward.set(0, 0, -1);
+    return forward.normalize();
+}
+
+function capturePlacementAnchor(camera: NonNullable<NonNullable<WamGui3DPane["scene"]>["activeCamera"]>): void {
+    const forward = getHorizontalForward(camera);
+    placementAnchorForward = forward;
+    placementAnchorYaw = Math.atan2(-forward.x, -forward.z);
+}
+
+function centerSynthInFrontOfCamera(
+    camera: NonNullable<NonNullable<WamGui3DPane["scene"]>["activeCamera"]>,
+    distance = INITIAL_VR_SYNTH_DISTANCE,
+): void {
+    const forward = getHorizontalForward(camera);
+    placementAnchorForward = forward;
+    placementAnchorYaw = Math.atan2(-forward.x, -forward.z);
+    placementScale = 1;
+    placementRotation = Quaternion.RotationYawPitchRoll(placementAnchorYaw, 0, 0);
+    const targetCenter = camera.position
+        .add(forward.scale(distance))
+        .add(new Vector3(0, INITIAL_VR_SYNTH_HEIGHT_OFFSET, 0));
+    const rotatedCenter = placementCenter.scale(placementScale)
+        .rotateByQuaternionToRef(placementRotation, Vector3.Zero());
+    placementPosition = targetCenter.subtract(rotatedCenter);
+    applyPlacementTransform();
+}
+
+function clampPlacementTarget(target: PlacementTarget): PlacementTarget {
+    const camera = getPlacementCamera();
+    if (!camera) return target;
+
+    const targetYaw = target.rotation.toEulerAngles().y;
+    const relativeYaw = normalizedAngle(targetYaw - placementAnchorYaw);
+    const clampedYaw = placementAnchorYaw + Math.max(-MAX_SYNTH_YAW_OFFSET, Math.min(MAX_SYNTH_YAW_OFFSET, relativeYaw));
+    const clampedRotation = Quaternion.RotationYawPitchRoll(clampedYaw, 0, 0);
+
+    const rotatedCenter = placementCenter.scale(target.scale)
+        .rotateByQuaternionToRef(target.rotation, Vector3.Zero());
+    const targetCenter = target.position.add(rotatedCenter);
+
+    const anchorForward = placementAnchorForward;
+    const anchorRight = new Vector3(-anchorForward.z, 0, anchorForward.x);
+    const dx = targetCenter.x - camera.position.x;
+    const dz = targetCenter.z - camera.position.z;
+    const forwardComp = dx * anchorForward.x + dz * anchorForward.z;
+    const sideComp = dx * anchorRight.x + dz * anchorRight.z;
+    const dist = Math.hypot(forwardComp, sideComp);
+    const clampedDist = Math.max(MIN_SYNTH_DISTANCE, Math.min(MAX_SYNTH_DISTANCE, dist));
+    const azimuth = dist > 1e-5 ? Math.atan2(sideComp, forwardComp) : 0;
+    const clampedAzimuth = Math.max(-MAX_SYNTH_SIDE_ANGLE, Math.min(MAX_SYNTH_SIDE_ANGLE, azimuth));
+    const clampedForward = Math.cos(clampedAzimuth) * clampedDist;
+    const clampedSide = Math.max(-MAX_SYNTH_SIDE_OFFSET, Math.min(MAX_SYNTH_SIDE_OFFSET, Math.sin(clampedAzimuth) * clampedDist));
+    const clampedY = camera.position.y + Math.max(
+        MIN_SYNTH_HEIGHT_OFFSET,
+        Math.min(MAX_SYNTH_HEIGHT_OFFSET, targetCenter.y - camera.position.y),
+    );
+    const clampedCenter = new Vector3(
+        camera.position.x + anchorForward.x * clampedForward + anchorRight.x * clampedSide,
+        clampedY,
+        camera.position.z + anchorForward.z * clampedForward + anchorRight.z * clampedSide,
+    );
+    const clampedRotatedCenter = placementCenter.scale(target.scale)
+        .rotateByQuaternionToRef(clampedRotation, Vector3.Zero());
+    return {
+        position: clampedCenter.subtract(clampedRotatedCenter),
+        rotation: clampedRotation,
+        scale: target.scale,
+    };
+}
+
 function applyPlacementAction(action: PlacementAction): void {
     const viewer = sceneView;
     const camera = getPlacementCamera();
     if (!viewer || !camera) return;
 
-    const forward = camera.getDirection(new Vector3(0, 0, 1));
-    forward.y = 0;
-    if (forward.lengthSquared() === 0) forward.set(0, 0, 1);
-    forward.normalize();
+    const forward = getHorizontalForward(camera);
     const right = camera.getDirection(new Vector3(1, 0, 0));
     right.y = 0;
     if (right.lengthSquared() === 0) right.set(1, 0, 0);
     right.normalize();
 
-    const move = (offset: Vector3, depthChange = false): void => {
-        if (depthChange) {
-            const center = getPlacementCenter();
-            const nextDistance = Vector3.Distance(camera.position, center.add(offset));
-            if (nextDistance < 0.55 || nextDistance > 4) return;
-        }
-        placementPosition.addInPlace(offset);
+    const move = (offset: Vector3): void => {
+        const clamped = clampPlacementTarget({
+            position: placementPosition.add(offset),
+            rotation: placementRotation,
+            scale: placementScale,
+        });
+        placementPosition = clamped.position;
+        placementRotation = clamped.rotation;
         applyPlacementTransform();
     };
 
     switch (action) {
         case "closer":
-            move(forward.scale(-0.1), true);
+            move(forward.scale(-0.1));
             break;
         case "further":
-            move(forward.scale(0.1), true);
+            move(forward.scale(0.1));
             break;
         case "left":
             move(right.scale(-0.1));
@@ -287,19 +378,14 @@ function applyPlacementAction(action: PlacementAction): void {
         case "down":
             move(new Vector3(0, -0.1, 0));
             break;
-        case "recenter": {
-            const target = camera.position
-                .add(forward.scale(2))
-                .add(new Vector3(0, -0.4, 0));
-            placementRotation = Quaternion.Identity();
-            placementPosition = target.subtract(placementCenter.scale(placementScale));
-            applyPlacementTransform();
+        case "recenter":
+            centerSynthInFrontOfCamera(camera);
             break;
-        }
         case "reset":
             placementPosition = Vector3.Zero();
             placementScale = 1;
             placementRotation = Quaternion.Identity();
+            capturePlacementAnchor(camera);
             applyPlacementTransform();
             break;
     }
@@ -378,7 +464,7 @@ function updateXRGrab(): void {
         grabTarget = undefined;
     }
 
-    if (grabTarget) smoothPlacementToward(grabTarget, viewer.engine.getDeltaTime() / 1000);
+    if (grabTarget) smoothPlacementToward(clampPlacementTarget(grabTarget), viewer.engine.getDeltaTime() / 1000);
 }
 
 function updateXRControls(): void {
@@ -1033,13 +1119,38 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
             updateVRButton(state);
             if (state === WebXRState.IN_XR) {
                 resumeAudio();
+                const centerForXR = (): void => {
+                    centerSynthInFrontOfCamera(experience.baseExperience.camera);
+                };
+                centerForXR();
+                if (xrInitialPoseObserver) {
+                    experience.baseExperience.onInitialXRPoseSetObservable.remove(xrInitialPoseObserver);
+                    xrInitialPoseObserver = undefined;
+                }
+                xrInitialPoseObserver = experience.baseExperience.onInitialXRPoseSetObservable.addOnce(() => {
+                    xrInitialPoseObserver = undefined;
+                    centerForXR();
+                });
                 // Temporarily disabled; uncomment to restore the in-VR placement panel.
                 // createPlacementPanel();
                 enableXRGrab();
                 hint.textContent = "Point at a knob until the ring snaps on, hold trigger to lock it, then use the thumbstick to turn it · hold trigger on keys to play · trigger to toggle switches · grip frame to move/turn · two grips also resize";
             } else {
+                if (xrInitialPoseObserver) {
+                    experience.baseExperience.onInitialXRPoseSetObservable.remove(xrInitialPoseObserver);
+                    xrInitialPoseObserver = undefined;
+                }
                 disableXRGrab();
                 hidePlacementPanel();
+                placementPosition = Vector3.Zero();
+                placementScale = 1;
+                placementRotation = Quaternion.Identity();
+                applyPlacementTransform();
+                viewer.fitScene();
+                viewer.camera.alpha = Math.PI / 2;
+                viewer.camera.beta = Math.PI / 2.35;
+                viewer.camera.radius = INITIAL_DESKTOP_CAMERA_RADIUS;
+                capturePlacementAnchor(viewer.camera);
                 hint.textContent = "Drag to orbit · Scroll to zoom";
             }
         });
@@ -1056,7 +1167,11 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
     } catch (error) {
         console.warn("Immersive WebXR is unavailable; desktop VR mode remains available", error);
         xrSupported = false;
-        xrExperience?.dispose();
+        if (xrExperience && xrInitialPoseObserver) {
+        xrExperience.baseExperience.onInitialXRPoseSetObservable.remove(xrInitialPoseObserver);
+        xrInitialPoseObserver = undefined;
+    }
+    xrExperience?.dispose();
         xrExperience = undefined;
         vrButton.disabled = false;
         vrStatus.textContent = "Immersive VR is unavailable. The button opens a full-screen desktop VR view.";
@@ -1183,9 +1298,12 @@ async function showSynth(): Promise<void> {
         viewer.setSceneDocument(sceneDocument, null, () => {}, () => {});
         viewer.engine.resize();
         viewer.fitScene();
+        viewer.camera.alpha = Math.PI / 2;
+        viewer.camera.beta = Math.PI / 2.35;
+        viewer.camera.radius = INITIAL_DESKTOP_CAMERA_RADIUS;
         placementCenter = viewer.camera.target.clone();
+        capturePlacementAnchor(viewer.camera);
         applyPlacementTransform();
-        viewer.camera.radius = 1.8;
         viewer.startRenderLoop();
         const vrReady = prepareVR(viewer);
 
