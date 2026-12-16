@@ -56,7 +56,11 @@ export class XRRotaryKnobInteraction {
         const now = performance.now();
         const deltaSeconds = Math.min(0.1, Math.max(0, (now - this.lastTime) / 1000));
         this.lastTime = now;
-        const targets = [...this.viewer.getRotaryKnobTargets(), ...this.viewer.getSliderTargets()];
+        const targets = [
+            ...this.viewer.getRotaryKnobTargets(),
+            ...this.viewer.getSliderTargets(),
+            ...this.viewer.getValueDisplayTargets(),
+        ];
         const seen = new Set<string>();
         for (const controller of controllers) {
             seen.add(controller.uniqueId);
@@ -124,6 +128,19 @@ export class XRRotaryKnobInteraction {
                     }
                 }
                 state.prevPosition = this.ray.origin.clone();
+            } else if (locked.kind === "display" && locked.right && locked.up) {
+                // Value displays (e.g., Voices): move the controller left/right or up/down.
+                if (state.prevPosition) {
+                    const delta = this.ray.origin.subtract(state.prevPosition);
+                    const dx = Vector3.Dot(delta, locked.right);
+                    const dy = Vector3.Dot(delta, locked.up);
+                    const moved = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+                    if (Math.abs(moved) > 0.0002) {
+                        state.lockedValue = Math.max(0, Math.min(1, state.lockedValue + moved / 0.25));
+                        this.viewer.setKnobNormalizedValue(locked.nodeId, state.lockedValue);
+                    }
+                }
+                state.prevPosition = this.ray.origin.clone();
             } else if (state.prevUp) {
                 const angle = this.rollAngle(state.prevUp, up, this.ray.direction);
                 if (Math.abs(angle) > 0.002) {
@@ -142,12 +159,12 @@ export class XRRotaryKnobInteraction {
             }
         }
 
-        // Cursor: a ring for knobs, a capsule with arrows for sliders.
+        // Cursor: a ring for knobs, a capsule with arrows for sliders, a 4-way frame for value displays.
         const cursorTarget = locked ?? hover?.target;
         if (cursorTarget) {
             const isLocked = Boolean(locked);
             const snapped = isLocked || Boolean(hover?.snapped);
-            const geometry = cursorTarget.kind === "slider"
+            const geometry = cursorTarget.kind === "slider" || cursorTarget.kind === "display"
                 ? this.viewer.getNodeCursorGeometry(cursorTarget.nodeId, this.ray.origin)
                 : null;
             if (geometry) {
@@ -158,7 +175,7 @@ export class XRRotaryKnobInteraction {
                     width: geometry.width,
                     height: geometry.height,
                     radius: cursorTarget.radius,
-                    shape: "slider",
+                    shape: cursorTarget.kind === "display" ? "display" : "slider",
                     snapped: true,
                     locked: isLocked,
                 });
@@ -185,6 +202,20 @@ export class XRRotaryKnobInteraction {
             const t = Vector3.Dot(target.center.subtract(this.ray.origin), target.normal) / denominator;
             if (t <= 0) continue;
             const point = this.ray.origin.add(this.ray.direction.scale(t));
+            const sticky = target.nodeId === currentNodeId ? this.hysteresis : 1;
+            if (target.kind === "display" && target.right && target.up && target.width && target.height) {
+                const rel = point.subtract(target.center);
+                const dx = Math.abs(Vector3.Dot(rel, target.right));
+                const dy = Math.abs(Vector3.Dot(rel, target.up));
+                const halfW = target.width / 2 * 1.2 * sticky;
+                const halfH = target.height / 2 * 1.2 * sticky;
+                if (dx > halfW || dy > halfH) continue;
+                const score = Math.hypot(dx / (target.width / 2), dy / (target.height / 2));
+                if (!best || score < best.score) {
+                    best = { target, point, snapped: true, score };
+                }
+                continue;
+            }
             let offset = Vector3.Distance(point, target.center);
             if (target.trackStart && target.trackEnd) {
                 const segment = target.trackEnd.subtract(target.trackStart);
@@ -194,7 +225,6 @@ export class XRRotaryKnobInteraction {
                     : 0;
                 offset = Vector3.Distance(point, target.trackStart.add(segment.scale(s)));
             }
-            const sticky = target.nodeId === currentNodeId ? this.hysteresis : 1;
             const snapRadius = target.radius * this.magnetRadiusScale * sticky;
             if (offset > snapRadius) continue;
             const score = offset / target.radius;

@@ -20,6 +20,7 @@ import type { Observer } from "@babylonjs/core/Misc/observable";
 import type { Scene } from "@babylonjs/core/scene";
 import type { WebXRInputSource } from "@babylonjs/core/XR/webXRInputSource";
 import { createWamSceneAdapter, readWamParameterMetadata } from "./scene/WamSceneAdapter.ts";
+import type { WamSceneAdapter } from "./scene/WamSceneAdapter.ts";
 import { Pro54Example } from "./examples/pro54.ts";
 import { WamGui3DPane } from "./editor/WamGui3DPane.ts";
 import { XRRotaryKnobInteraction } from "./xr/XRRotaryKnobInteraction.ts";
@@ -102,6 +103,9 @@ type PlacementAction = typeof placementActions[number];
 
 let audioContext: AudioContext | undefined;
 let wamInstance: WebAudioModule | undefined;
+let sceneAdapter: WamSceneAdapter | undefined;
+let hiddenWamGui: HTMLElement | undefined;
+let hiddenWamGuiHost: HTMLDivElement | undefined;
 let sceneView: WamGui3DPane | undefined;
 let xrExperience: WebXRDefaultExperience | undefined;
 let desktopVRCamera: FreeCamera | undefined;
@@ -184,10 +188,18 @@ const disposeViewer = (): void => {
         sceneView.engine.dispose();
         sceneView = undefined;
     }
+    sceneAdapter?.connectProgramControlGui(null);
+    sceneAdapter = undefined;
     if (wamInstance) {
+        if (hiddenWamGui) {
+            wamInstance.destroyGui(hiddenWamGui);
+            hiddenWamGui = undefined;
+        }
         wamInstance.audioNode.destroy();
         wamInstance = undefined;
     }
+    hiddenWamGuiHost?.remove();
+    hiddenWamGuiHost = undefined;
     if (audioContext && audioContext.state !== "closed") {
         const context = audioContext;
         audioContext = undefined;
@@ -1118,6 +1130,31 @@ async function showSynth(): Promise<void> {
         instance.audioNode.connect(context.destination);
 
         const adapter = createWamSceneAdapter(instance.audioNode);
+        sceneAdapter = adapter;
+        try {
+            const gui = await instance.createGui() as HTMLElement;
+            if (gui) {
+                const host = document.createElement("div");
+                host.setAttribute("aria-hidden", "true");
+                Object.assign(host.style, {
+                    position: "fixed",
+                    left: "-9999px",
+                    top: "-9999px",
+                    width: "0",
+                    height: "0",
+                    overflow: "hidden",
+                    opacity: "0",
+                    pointerEvents: "none",
+                });
+                host.appendChild(gui);
+                document.body.appendChild(host);
+                hiddenWamGuiHost = host;
+                hiddenWamGui = gui;
+                adapter.connectProgramControlGui(gui);
+            }
+        } catch (error) {
+            console.warn("Unable to initialize Pro54 program bank bridge", error);
+        }
         const parameters = await readWamParameterMetadata(instance.audioNode);
         viewer.setSceneComponentAdapter(adapter, parameters);
         await vrReady;

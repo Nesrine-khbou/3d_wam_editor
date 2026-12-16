@@ -45,12 +45,17 @@ export interface RotaryKnobTarget {
     normal: Vector3
     /** World-space radius. */
     radius: number
-    kind?: "rotary" | "slider"
+    kind?: "rotary" | "slider" | "display"
     /** Sliders: world-space vector from the minimum to the maximum handle position. */
     travel?: Vector3
     /** Sliders: world-space ends of the track the handle slides along. */
     trackStart?: Vector3
     trackEnd?: Vector3
+    /** Value displays: viewer-right/up unit axes and world-space screen dimensions. */
+    right?: Vector3
+    up?: Vector3
+    width?: number
+    height?: number
 }
 
 export interface KnobCursorState {
@@ -60,7 +65,7 @@ export interface KnobCursorState {
     snapped: boolean
     locked: boolean
     /** Cursor outline; defaults to the knob ring. */
-    shape?: "ring" | "switch" | "key" | "slider" | "lamp"
+    shape?: "ring" | "switch" | "key" | "slider" | "lamp" | "display"
     /** In-plane size and up direction for non-ring shapes. */
     width?: number
     height?: number
@@ -273,7 +278,13 @@ export class WamGui3DPane implements IContentRenderer{
         }
         if (node.interaction.behavior !== "toggle") return
         if (component) {
-            this.setComponentValue(nodeId, component, component.normalizedValue > 0.5 ? 0 : 1)
+            const isProgramSelect = typeof node.interaction.binding?.endpoint_id === "string"
+                && /^pro54:program-select-[1-8]$/.test(node.interaction.binding.endpoint_id)
+            this.setComponentValue(
+                nodeId,
+                component,
+                isProgramSelect ? 1 : (component.normalizedValue > 0.5 ? 0 : 1),
+            )
             return
         }
         const runtimeNode = this.sceneNodes.get(nodeId)
@@ -681,6 +692,54 @@ export class WamGui3DPane implements IContentRenderer{
         return targets
     }
 
+    /** World-space description of every interactive parameter value display (e.g., Voices screen). */
+    getValueDisplayTargets(): RotaryKnobTarget[] {
+        const targets: RotaryKnobTarget[] = []
+        const document = this.sceneDocument
+        if (!document) return targets
+        for (const node of document.nodes) {
+            if (
+                node.kind !== "interactive"
+                || node.interaction.behavior !== "rotary"
+                || node.interaction.binding?.endpoint_type !== "parameter"
+            ) continue
+            const runtimeNode = this.sceneNodes.get(node.id)
+            const frame = document.nodes.find(candidate =>
+                candidate.kind === "primitive" && candidate.parent === node.id && candidate.id.endsWith("_ScreenFrame"),
+            )
+            if (!runtimeNode || frame?.kind !== "primitive") continue
+            const width = frame.geometry.parameters.width
+            const height = frame.geometry.parameters.height
+            const depth = frame.geometry.parameters.depth ?? 0
+            if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) continue
+            const parentWorld = runtimeNode.parent?.computeWorldMatrix(true) ?? Matrix.Identity()
+            const local = new Vector3(
+                runtimeNode.position.x + frame.transform.position[0],
+                runtimeNode.position.y + frame.transform.position[1],
+                runtimeNode.position.z + frame.transform.position[2] + depth / 2,
+            )
+            const center = Vector3.TransformCoordinates(local, parentWorld)
+            const normal = Vector3.TransformNormal(new Vector3(0, 0, 1), parentWorld)
+            const scale = normal.length()
+            if (scale < 1e-9) continue
+            normal.scaleInPlace(1 / scale)
+            const up = Vector3.TransformNormal(new Vector3(0, 1, 0), parentWorld).normalize()
+            const right = Vector3.Cross(normal, up).normalize()
+            targets.push({
+                nodeId: node.id,
+                center,
+                normal,
+                radius: Math.max(width, height) / 2 * scale,
+                kind: "display",
+                right,
+                up,
+                width: width * scale,
+                height: height * scale,
+            })
+        }
+        return targets
+    }
+
     getKnobNormalizedValue(nodeId: string): number | null {
         const component = this.sceneComponents.get(nodeId)
         if (component) return component.normalizedValue
@@ -781,7 +840,7 @@ export class WamGui3DPane implements IContentRenderer{
         material.alpha = cursor.snapped ? 0.95 : 0.7
     }
 
-    private buildCursorShapeMesh(name: string, shape: "switch" | "key" | "slider" | "lamp", width: number, height: number): Mesh {
+    private buildCursorShapeMesh(name: string, shape: "switch" | "key" | "slider" | "lamp" | "display", width: number, height: number): Mesh {
         const thickness = Math.min(0.004, Math.max(0.0012, Math.min(width, height) * 0.07))
         const loop = (points: Vector3[]): Vector3[] => [...points, points[0]]
         const roundedRect = (w: number, h: number, radius: number): Vector3[] => {
@@ -829,6 +888,30 @@ export class WamGui3DPane implements IContentRenderer{
                     new Vector3(cos * outer, sin * outer, 0),
                 ])
             }
+        } else if (shape === "display") {
+            paths.push(roundedRect(width, height, Math.min(width, height) * 0.14))
+            const arrow = Math.min(width, height) * 0.16
+            const gap = Math.min(width, height) * 0.14
+            paths.push([
+                new Vector3(-arrow, height / 2 + gap, 0),
+                new Vector3(0, height / 2 + gap + arrow, 0),
+                new Vector3(arrow, height / 2 + gap, 0),
+            ])
+            paths.push([
+                new Vector3(-arrow, -height / 2 - gap, 0),
+                new Vector3(0, -height / 2 - gap - arrow, 0),
+                new Vector3(arrow, -height / 2 - gap, 0),
+            ])
+            paths.push([
+                new Vector3(width / 2 + gap, -arrow, 0),
+                new Vector3(width / 2 + gap + arrow, 0, 0),
+                new Vector3(width / 2 + gap, arrow, 0),
+            ])
+            paths.push([
+                new Vector3(-width / 2 - gap, -arrow, 0),
+                new Vector3(-width / 2 - gap - arrow, 0, 0),
+                new Vector3(-width / 2 - gap, arrow, 0),
+            ])
         } else {
             paths.push(roundedRect(width, height, width / 2))
             const arrow = width * 0.4
