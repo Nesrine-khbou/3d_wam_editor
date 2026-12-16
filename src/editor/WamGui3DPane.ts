@@ -45,6 +45,12 @@ export interface RotaryKnobTarget {
     normal: Vector3
     /** World-space radius. */
     radius: number
+    kind?: "rotary" | "slider"
+    /** Sliders: world-space vector from the minimum to the maximum handle position. */
+    travel?: Vector3
+    /** Sliders: world-space ends of the track the handle slides along. */
+    trackStart?: Vector3
+    trackEnd?: Vector3
 }
 
 export interface KnobCursorState {
@@ -614,6 +620,44 @@ export class WamGui3DPane implements IContentRenderer{
             if (scale < 1e-9) continue
             normal.scaleInPlace(1 / scale)
             targets.push({ nodeId: node.id, center, normal, radius: diameter / 2 * scale })
+        }
+        return targets
+    }
+
+    /** World-space description of every slider (pitch, mod, ...) that can be dialed from a distance. */
+    getSliderTargets(): RotaryKnobTarget[] {
+        const targets: RotaryKnobTarget[] = []
+        const document = this.sceneDocument
+        if (!document) return targets
+        for (const node of document.nodes) {
+            if (node.kind !== "interactive" || node.interaction.behavior !== "slider") continue
+            const runtimeNode = this.sceneNodes.get(node.id)
+            const component = this.sceneComponents.get(node.id)
+            const minPosition = node.interaction.min_pose?.position
+            const maxPosition = node.interaction.max_pose?.position
+            if (!runtimeNode || !component || !minPosition || !maxPosition) continue
+            const parentWorld = runtimeNode.parent?.computeWorldMatrix(true) ?? Matrix.Identity()
+            const center = Vector3.TransformCoordinates(runtimeNode.position, parentWorld)
+            const travel = Vector3.TransformNormal(
+                new Vector3(maxPosition[0] - minPosition[0], maxPosition[1] - minPosition[1], maxPosition[2] - minPosition[2]),
+                parentWorld,
+            )
+            if (travel.length() < 1e-9) continue
+            const normal = Vector3.TransformNormal(new Vector3(0, 0, 1), parentWorld)
+            const scale = normal.length()
+            if (scale < 1e-9) continue
+            normal.scaleInPlace(1 / scale)
+            const value = component.normalizedValue
+            targets.push({
+                nodeId: node.id,
+                center,
+                normal,
+                radius: 0.02 * scale,
+                kind: "slider",
+                travel,
+                trackStart: center.subtract(travel.scale(value)),
+                trackEnd: center.add(travel.scale(1 - value)),
+            })
         }
         return targets
     }

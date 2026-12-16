@@ -19,6 +19,7 @@ interface ControllerState {
     lockedNodeId: string | null;
     lockedValue: number;
     prevUp: Vector3 | null;
+    prevPosition: Vector3 | null;
 }
 
 /**
@@ -29,6 +30,7 @@ interface ControllerState {
  */
 export class XRRotaryKnobInteraction {
     private readonly states = new Map<string, ControllerState>();
+    private readonly sliderHandGain = 1.5;
     private lastTime = performance.now();
     private readonly ray = new Ray(Vector3.Zero(), new Vector3(0, 0, 1));
     private readonly magnetRadiusScale: number;
@@ -54,7 +56,7 @@ export class XRRotaryKnobInteraction {
         const now = performance.now();
         const deltaSeconds = Math.min(0.1, Math.max(0, (now - this.lastTime) / 1000));
         this.lastTime = now;
-        const targets = this.viewer.getRotaryKnobTargets();
+        const targets = [...this.viewer.getRotaryKnobTargets(), ...this.viewer.getSliderTargets()];
         const seen = new Set<string>();
         for (const controller of controllers) {
             seen.add(controller.uniqueId);
@@ -80,7 +82,7 @@ export class XRRotaryKnobInteraction {
         const controllerId = controller.uniqueId;
         let state = this.states.get(controllerId);
         if (!state) {
-            state = { triggerWasPressed: false, hoverNodeId: null, lockedNodeId: null, lockedValue: 0, prevUp: null };
+            state = { triggerWasPressed: false, hoverNodeId: null, lockedNodeId: null, lockedValue: 0, prevUp: null, prevPosition: null };
             this.states.set(controllerId, state);
         }
         controller.getWorldPointerRayToRef(this.ray);
@@ -95,9 +97,11 @@ export class XRRotaryKnobInteraction {
             state.lockedNodeId = hover.target.nodeId;
             state.lockedValue = this.viewer.getKnobNormalizedValue(hover.target.nodeId) ?? 0;
             state.prevUp = this.controllerUp(controller);
+            state.prevPosition = this.ray.origin.clone();
         } else if (!triggerPressed) {
             state.lockedNodeId = null;
             state.prevUp = null;
+            state.prevPosition = null;
         }
         state.triggerWasPressed = triggerPressed;
 
@@ -108,7 +112,19 @@ export class XRRotaryKnobInteraction {
         if (state.lockedNodeId && !locked) state.lockedNodeId = null;
         if (locked) {
             const up = this.controllerUp(controller);
-            if (state.prevUp) {
+            if (locked.kind === "slider" && locked.travel) {
+                // Move the controller up/down along the slider axis.
+                const length = locked.travel.length();
+                if (state.prevPosition) {
+                    const axis = locked.travel.scale(1 / length);
+                    const moved = Vector3.Dot(this.ray.origin.subtract(state.prevPosition), axis);
+                    if (Math.abs(moved) > 0.0002) {
+                        state.lockedValue = Math.max(0, Math.min(1, state.lockedValue + moved / length * this.sliderHandGain));
+                        this.viewer.setKnobNormalizedValue(locked.nodeId, state.lockedValue);
+                    }
+                }
+                state.prevPosition = this.ray.origin.clone();
+            } else if (state.prevUp) {
                 const angle = this.rollAngle(state.prevUp, up, this.ray.direction);
                 if (Math.abs(angle) > 0.002) {
                     state.lockedValue = Math.max(0, Math.min(1, state.lockedValue + angle / (Math.PI * 1.5)));
@@ -118,7 +134,7 @@ export class XRRotaryKnobInteraction {
             state.prevUp = up;
         }
         if (locked && deltaSeconds > 0) {
-            const stick = this.readStick(controller);
+            const stick = this.readStick(controller, locked.kind === "slider");
             this.debug(controller, locked.nodeId, stick, state.lockedValue, deltaSeconds);
             if (stick !== 0) {
                 state.lockedValue = Math.max(0, Math.min(1, state.lockedValue + stick * deltaSeconds / this.fullSweepSeconds));
@@ -155,7 +171,15 @@ export class XRRotaryKnobInteraction {
             const t = Vector3.Dot(target.center.subtract(this.ray.origin), target.normal) / denominator;
             if (t <= 0) continue;
             const point = this.ray.origin.add(this.ray.direction.scale(t));
-            const offset = Vector3.Distance(point, target.center);
+            let offset = Vector3.Distance(point, target.center);
+            if (target.trackStart && target.trackEnd) {
+                const segment = target.trackEnd.subtract(target.trackStart);
+                const lengthSquared = segment.lengthSquared();
+                const s = lengthSquared > 0
+                    ? Math.max(0, Math.min(1, Vector3.Dot(point.subtract(target.trackStart), segment) / lengthSquared))
+                    : 0;
+                offset = Vector3.Distance(point, target.trackStart.add(segment.scale(s)));
+            }
             const sticky = target.nodeId === currentNodeId ? this.hysteresis : 1;
             const snapRadius = target.radius * this.magnetRadiusScale * sticky;
             if (offset > snapRadius) continue;
@@ -198,7 +222,7 @@ export class XRRotaryKnobInteraction {
         });
     }
 
-    private readStick(controller: WebXRInputSource): number {
+    private readStick(controller: WebXRInputSource, preferVertical = false): number {
         // Collect every candidate source and use the one with the largest deflection.
         const candidates: Array<[number, number]> = [];
         const component = controller.motionController?.getComponent("xr-standard-thumbstick")
@@ -218,7 +242,7 @@ export class XRRotaryKnobInteraction {
             }
         }
         // Right or up increases; use the dominant axis.
-        const value = Math.abs(x) >= Math.abs(y) ? x : -y;
+        const value = preferVertical ? -y : Math.abs(x) >= Math.abs(y) ? x : -y;
         const magnitude = Math.abs(value);
         if (!Number.isFinite(magnitude) || magnitude < this.deadZone) return 0;
         return Math.sign(value) * (magnitude - this.deadZone) / (1 - this.deadZone);
