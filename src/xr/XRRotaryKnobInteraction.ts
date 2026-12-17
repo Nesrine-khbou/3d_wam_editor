@@ -1,6 +1,7 @@
 import { Ray, Vector3 } from "@babylonjs/core";
 import type { WebXRInputSource } from "@babylonjs/core/XR/webXRInputSource";
 import type { RotaryKnobTarget, WamGui3DPane } from "../editor/WamGui3DPane.ts";
+import { XRRotaryFeedbackVisual } from "./XRRotaryFeedbackVisual.ts";
 
 export interface XRRotaryKnobInteractionOptions {
     /** Snap radius around a knob center, relative to the knob radius. */
@@ -32,6 +33,7 @@ interface ControllerState {
  */
 export class XRRotaryKnobInteraction {
     private readonly states = new Map<string, ControllerState>();
+    private readonly rotaryVisuals = new Map<string, XRRotaryFeedbackVisual>();
     private readonly sliderHandGain = 1.5;
     private lastTime = performance.now();
     private readonly ray = new Ray(Vector3.Zero(), new Vector3(0, 0, 1));
@@ -73,12 +75,16 @@ export class XRRotaryKnobInteraction {
         for (const controllerId of [...this.states.keys()]) {
             if (seen.has(controllerId)) continue;
             this.viewer.setControllerKnobCursor(controllerId, null);
+            this.rotaryVisuals.get(controllerId)?.dispose();
+            this.rotaryVisuals.delete(controllerId);
             this.states.delete(controllerId);
         }
     }
 
     reset(): void {
         for (const controllerId of this.states.keys()) this.viewer.setControllerKnobCursor(controllerId, null);
+        for (const visual of this.rotaryVisuals.values()) visual.dispose();
+        this.rotaryVisuals.clear();
         this.states.clear();
     }
 
@@ -113,11 +119,12 @@ export class XRRotaryKnobInteraction {
         }
         state.triggerWasPressed = triggerPressed;
 
-        // 3. Dial: thumbstick turns the locked knob.
+        // 3. Dial: controller roll or thumbstick turns the locked knob.
         const locked = state.lockedNodeId
             ? targets.find(target => target.nodeId === state.lockedNodeId)
             : undefined;
         if (state.lockedNodeId && !locked) state.lockedNodeId = null;
+        let rotationDeltaAngle = 0;
         if (locked) {
             const up = this.controllerUp(controller);
             if (locked.kind === "slider" && locked.travel) {
@@ -148,6 +155,7 @@ export class XRRotaryKnobInteraction {
             } else if (state.prevUp) {
                 const angle = this.rollAngle(state.prevUp, up, this.ray.direction);
                 if (Math.abs(angle) > 0.002) {
+                    rotationDeltaAngle += angle;
                     state.lockedValue = Math.max(0, Math.min(1, state.lockedValue + angle / this.fullSweepRollRadians));
                     this.viewer.setKnobNormalizedValue(locked.nodeId, state.lockedValue);
                 }
@@ -158,7 +166,9 @@ export class XRRotaryKnobInteraction {
             const stick = this.readStick(controller, locked.kind === "slider");
             this.debug(controller, locked.nodeId, stick, state.lockedValue, deltaSeconds);
             if (stick !== 0) {
-                state.lockedValue = Math.max(0, Math.min(1, state.lockedValue + stick * deltaSeconds / this.fullSweepSeconds));
+                const step = stick * deltaSeconds / this.fullSweepSeconds;
+                rotationDeltaAngle += step * Math.PI * 1.5;
+                state.lockedValue = Math.max(0, Math.min(1, state.lockedValue + step));
                 this.viewer.setKnobNormalizedValue(locked.nodeId, state.lockedValue);
             }
         }
@@ -172,6 +182,7 @@ export class XRRotaryKnobInteraction {
                 ? this.viewer.getNodeCursorGeometry(cursorTarget.nodeId, this.ray.origin)
                 : null;
             if (geometry) {
+                this.rotaryVisuals.get(controllerId)?.hide();
                 this.viewer.setControllerKnobCursor(controllerId, {
                     position: geometry.position,
                     normal: geometry.normal,
@@ -191,7 +202,26 @@ export class XRRotaryKnobInteraction {
                     snapped,
                     locked: isLocked,
                 });
+                let rotary = this.rotaryVisuals.get(controllerId);
+                if (!rotary) {
+                    rotary = new XRRotaryFeedbackVisual(this.viewer.scene, `ctrl-${controllerId}`);
+                    this.rotaryVisuals.set(controllerId, rotary);
+                }
+                const displayValue = isLocked
+                    ? state.lockedValue
+                    : (this.viewer.getKnobNormalizedValue(cursorTarget.nodeId) ?? 0);
+                rotary.update(
+                    cursorTarget.center,
+                    cursorTarget.normal,
+                    cursorTarget.radius,
+                    displayValue,
+                    isLocked,
+                    rotationDeltaAngle,
+                    Math.max(deltaSeconds, 0.001),
+                );
             }
+        } else {
+            this.rotaryVisuals.get(controllerId)?.hide();
         }
     }
 
