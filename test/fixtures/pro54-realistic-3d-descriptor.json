@@ -1031,6 +1031,42 @@
         "alpha_mode": "opaque"
       },
       {
+        "id": "switch-off",
+        "name": "Switch Off",
+        "base_color": [
+          0.42,
+          0.38,
+          0.33,
+          1
+        ],
+        "metallic": 0.1,
+        "roughness": 0.34,
+        "emissive_color": [
+          0.045,
+          0.04,
+          0.034
+        ],
+        "alpha_mode": "opaque"
+      },
+      {
+        "id": "switch-indicator-off",
+        "name": "Switch Indicator Off",
+        "base_color": [
+          0.28,
+          0.05,
+          0.035,
+          1
+        ],
+        "metallic": 0,
+        "roughness": 0.3,
+        "emissive_color": [
+          0.04,
+          0.006,
+          0.004
+        ],
+        "alpha_mode": "opaque"
+      },
+      {
         "id": "led-red",
         "name": "Red LED",
         "base_color": [
@@ -1052,13 +1088,18 @@
         "id": "program-button-off",
         "name": "Program Button Off",
         "base_color": [
-          0.2,
-          0.19,
-          0.17,
+          0.26,
+          0.25,
+          0.22,
           1
         ],
         "metallic": 0.18,
         "roughness": 0.34,
+        "emissive_color": [
+          0.02,
+          0.019,
+          0.016
+        ],
         "alpha_mode": "opaque"
       },
       {
@@ -1083,13 +1124,18 @@
         "id": "record-button-off",
         "name": "Record Button Off",
         "base_color": [
-          0.24,
-          0.07,
-          0.025,
+          0.32,
+          0.1,
+          0.04,
           1
         ],
         "metallic": 0.08,
         "roughness": 0.36,
+        "emissive_color": [
+          0.03,
+          0.008,
+          0.003
+        ],
         "alpha_mode": "opaque"
       },
       {
@@ -9474,7 +9520,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -9692,7 +9738,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -9769,7 +9815,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -9812,7 +9858,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -9910,7 +9956,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -9987,7 +10033,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -10030,7 +10076,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -10342,7 +10388,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -10560,7 +10606,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -10637,7 +10683,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -10680,7 +10726,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -10992,7 +11038,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -12922,7 +12968,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -12999,7 +13045,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -13042,7 +13088,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -13140,7 +13186,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -13217,7 +13263,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -13260,7 +13306,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -15712,7 +15758,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -15789,7 +15835,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -15832,7 +15878,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -15930,7 +15976,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -16362,7 +16408,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -16439,7 +16485,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -16482,7 +16528,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -16580,7 +16626,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -16657,7 +16703,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -16700,7 +16746,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -16798,7 +16844,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -16875,7 +16921,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -16918,7 +16964,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -17230,7 +17276,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -17307,7 +17353,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -17350,7 +17396,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -17448,7 +17494,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -17525,7 +17571,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -17568,7 +17614,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -17666,7 +17712,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -18312,7 +18358,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -18389,7 +18435,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -18432,7 +18478,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -18530,7 +18576,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -18748,7 +18794,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -18825,7 +18871,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -18868,7 +18914,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -19180,7 +19226,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -19257,7 +19303,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -19300,7 +19346,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -19398,7 +19444,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -19830,7 +19876,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -20048,7 +20094,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -20125,7 +20171,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -20168,7 +20214,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -20266,7 +20312,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -20343,7 +20389,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -20386,7 +20432,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -20484,7 +20530,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -20561,7 +20607,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -20604,7 +20650,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -20702,7 +20748,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -20779,7 +20825,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -20822,7 +20868,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -21134,7 +21180,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -21211,7 +21257,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -21254,7 +21300,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -21352,7 +21398,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -21570,7 +21616,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -21788,7 +21834,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -21865,7 +21911,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -21908,7 +21954,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -22006,7 +22052,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -22083,7 +22129,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -22126,7 +22172,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },
@@ -24632,7 +24678,7 @@
           "position": [
             0,
             0,
-            -0.012
+            -0.009
           ],
           "rotation": [
             0,
@@ -24709,7 +24755,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-off"
           }
         ]
       },
@@ -24752,7 +24798,7 @@
         },
         "material_refs": [
           {
-            "material_id": "panel-edge"
+            "material_id": "switch-indicator-off"
           }
         ]
       },

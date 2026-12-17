@@ -469,3 +469,25 @@ test("Pro54 control labels clear their controls and the Program heading stays ab
     const programButtonY = referenceY(nodes.get("ProgrammerRecord").transform.position[1]);
     assert.ok(programHeadingY < programButtonY, "The PROGRAM heading should sit above its buttons");
 });
+
+test("Pro54 off toggle switches use dedicated high-contrast materials distinct from the panel", () => {
+    const materials = new Map(descriptor.scene.materials.map(material => [material.id, material]));
+    const panelEdge = materials.get("panel-edge");
+    const switchOff = materials.get("switch-off");
+    const switchIndicatorOff = materials.get("switch-indicator-off");
+    assert.ok(panelEdge && switchOff && switchIndicatorOff);
+    assert.ok(
+        switchOff.base_color[0] > panelEdge.base_color[0] * 3,
+        "Off switch caps should be noticeably brighter than the section panel behind them",
+    );
+    const nodes = new Map(descriptor.scene.nodes.map(node => [node.id, node]));
+    const offToggle = descriptor.scene.nodes.find(node =>
+        node.kind === "interactive"
+        && node.interaction.behavior === "toggle"
+        && node.interaction.binding?.endpoint_type === "parameter"
+        && node.interaction.binding.mapping?.default === 0);
+    assert.ok(offToggle);
+    const endpointId = offToggle.interaction.binding.endpoint_id;
+    assert.equal(nodes.get(`${endpointId}_SwitchCap`).material_refs[0].material_id, "switch-off");
+    assert.equal(nodes.get(`${endpointId}_SwitchIndicator`).material_refs[0].material_id, "switch-indicator-off");
+});

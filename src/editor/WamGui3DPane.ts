@@ -1538,12 +1538,8 @@ export class WamGui3DPane implements IContentRenderer{
             || node.id === "ProgrammerFile"
             || node.id === "ProgrammerBank"
             || /^ProgramButton[1-8]$/.test(node.id)
-        const materialId = isProgramControl
-            ? node.id === "ProgrammerRecord"
-                ? value >= 0.5 ? "record-button-on" : "record-button-off"
-                : value >= 0.5 ? "program-button-on" : "program-button-off"
-            : value >= 0.5 ? "led-red" : "panel-edge"
-        if (!document.materials?.some(material => material.id === materialId)) return
+        const materials = document.materials ?? []
+        const hasMaterial = (id: string): boolean => materials.some(material => material.id === id)
         for (const visualNode of document.nodes) {
             if (
                 visualNode.kind !== "primitive"
@@ -1552,9 +1548,22 @@ export class WamGui3DPane implements IContentRenderer{
             ) {
                 continue
             }
+            const isIndicator = visualNode.id.endsWith("_SwitchIndicator")
+            const materialId = isProgramControl
+                ? node.id === "ProgrammerRecord"
+                    ? value >= 0.5 ? "record-button-on" : "record-button-off"
+                    : value >= 0.5 ? "program-button-on" : "program-button-off"
+                : value >= 0.5
+                    ? "led-red"
+                    : isIndicator && hasMaterial("switch-indicator-off")
+                        ? "switch-indicator-off"
+                        : hasMaterial("switch-off")
+                            ? "switch-off"
+                            : "panel-edge"
+            if (!hasMaterial(materialId)) continue
             const mesh = this.primitiveMeshes.get(visualNode.id)
             if (mesh && mesh.material?.name !== materialId) {
-                this.applyMaterial(mesh, [{ material_id: materialId }], document.materials)
+                this.applyMaterial(mesh, [{ material_id: materialId }], materials)
             }
         }
     }

@@ -28,10 +28,12 @@ const materials: SceneMaterial[] = [
     { id: "knob", name: "Plastic Knob", base_color: [0.028, 0.028, 0.026, 1], metallic: 0.04, roughness: 0.74, alpha_mode: "opaque" as const },
     { id: "pointer", name: "Cream Pointer", base_color: [0.72, 0.68, 0.57, 1], metallic: 0.10, roughness: 0.52, alpha_mode: "opaque" as const },
     { id: "switch-dark", name: "Switch Dark", base_color: [0.035, 0.035, 0.033, 1], metallic: 0.10, roughness: 0.60, alpha_mode: "opaque" as const },
+    { id: "switch-off", name: "Switch Off", base_color: [0.42, 0.38, 0.33, 1], metallic: 0.10, roughness: 0.34, emissive_color: [0.045, 0.04, 0.034], alpha_mode: "opaque" as const },
+    { id: "switch-indicator-off", name: "Switch Indicator Off", base_color: [0.28, 0.05, 0.035, 1], metallic: 0, roughness: 0.30, emissive_color: [0.04, 0.006, 0.004], alpha_mode: "opaque" as const },
     { id: "led-red", name: "Red LED", base_color: [0.72, 0.015, 0.015, 1], metallic: 0, roughness: 0.28, emissive_color: [0.55, 0.008, 0.008], alpha_mode: "opaque" as const },
-    { id: "program-button-off", name: "Program Button Off", base_color: [0.20, 0.19, 0.17, 1], metallic: 0.18, roughness: 0.34, alpha_mode: "opaque" as const },
+    { id: "program-button-off", name: "Program Button Off", base_color: [0.26, 0.25, 0.22, 1], metallic: 0.18, roughness: 0.34, emissive_color: [0.02, 0.019, 0.016], alpha_mode: "opaque" as const },
     { id: "program-button-on", name: "Program Button On", base_color: [0.82, 0.80, 0.73, 1], metallic: 0.16, roughness: 0.28, emissive_color: [0.13, 0.12, 0.08], alpha_mode: "opaque" as const },
-    { id: "record-button-off", name: "Record Button Off", base_color: [0.24, 0.07, 0.025, 1], metallic: 0.08, roughness: 0.36, alpha_mode: "opaque" as const },
+    { id: "record-button-off", name: "Record Button Off", base_color: [0.32, 0.10, 0.04, 1], metallic: 0.08, roughness: 0.36, emissive_color: [0.03, 0.008, 0.003], alpha_mode: "opaque" as const },
     { id: "record-button-on", name: "Record Button On", base_color: [0.96, 0.31, 0.055, 1], metallic: 0.05, roughness: 0.26, emissive_color: [0.48, 0.09, 0.012], alpha_mode: "opaque" as const },
     { id: "group-line", name: "Control Group Line", base_color: [0.24, 0.21, 0.17, 1], metallic: 0.12, roughness: 0.52, alpha_mode: "opaque" as const },
     { id: "key-white", name: "Warm White Key", base_color: [0.82, 0.78, 0.68, 1], metallic: 0, roughness: 0.44, alpha_mode: "opaque" as const },
@@ -181,13 +183,13 @@ function interactiveKnob(spec: ControlSpec, parent: string, position: [number, n
     if (boolean) {
         primitive(`${spec.id}_SwitchHousing`, `${spec.label} switch housing`, `${spec.id}_Control`, "rounded",
             { width: 0.026, height: 0.038, depth: 0.012, radius: 0.004, segments: 3 },
-            [0, 0, -0.012], "switch-dark");
+            [0, 0, -0.009], "switch-dark");
         primitive(`${spec.id}_SwitchCap`, `${spec.label} switch cap`, `${spec.id}_Control`, "rounded",
             { width: 0.018, height: 0.026, depth: 0.016, radius: 0.003, segments: 3 },
-            [0, 0.004, 0.003], spec.default === 1 ? "led-red" : "panel-edge");
+            [0, 0.004, 0.003], spec.default === 1 ? "led-red" : "switch-off");
         primitive(`${spec.id}_SwitchIndicator`, `${spec.label} indicator`, `${spec.id}_Control`, "box",
             { width: 0.006, height: 0.003, depth: 0.002 },
-            [0, -0.011, 0.015], spec.default === 1 ? "led-red" : "panel-edge");
+            [0, -0.011, 0.015], spec.default === 1 ? "led-red" : "switch-indicator-off");
     } else {
         primitive(`${spec.id}_Washer`, `${spec.label} washer`, `${spec.id}_Control`, "cylinder",
             { diameter: radius * 2.45, height: 0.003, tessellation: 32 }, [0, 0, -0.012], "panel-edge", [Math.PI / 2, 0, 0]);
