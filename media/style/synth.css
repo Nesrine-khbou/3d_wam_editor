@@ -257,6 +257,60 @@ body {
     stroke-width: 1.7;
 }
 
+.test-sound-button {
+    position: absolute;
+    left: 1rem;
+    bottom: 1rem;
+    z-index: 2;
+    display: grid;
+    width: 2.4rem;
+    height: 2.4rem;
+    padding: 0;
+    place-items: center;
+    border: 1px solid rgb(255 255 255 / 22%);
+    border-radius: 50%;
+    background: rgb(17 16 15 / 88%);
+    color: #eee9df;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.test-sound-button:hover {
+    border-color: #eee9df;
+    background: #302d29;
+}
+
+.test-sound-button:focus-visible {
+    outline: 2px solid #eee9df;
+    outline-offset: 3px;
+}
+
+.test-sound-button[aria-pressed="true"] {
+    border-color: #ff6b4a;
+    background: #5c1f16;
+    color: #ffe3dc;
+}
+
+.test-sound-button[aria-pressed="true"]:hover {
+    border-color: #ff8e75;
+    background: #73271c;
+}
+
+.test-sound-button svg {
+    width: 0.95rem;
+    height: 0.95rem;
+    fill: currentColor;
+}
+
+.test-sound-icon-stop,
+.test-sound-button[aria-pressed="true"] .test-sound-icon-play {
+    display: none;
+}
+
+.test-sound-button[aria-pressed="true"] .test-sound-icon-stop {
+    display: block;
+}
+
 .visually-hidden {
     position: absolute;
     width: 1px;

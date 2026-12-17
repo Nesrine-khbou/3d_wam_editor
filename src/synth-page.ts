@@ -25,6 +25,7 @@ import { Pro54Example } from "./examples/pro54.ts";
 import { WamGui3DPane } from "./editor/WamGui3DPane.ts";
 import { XRRotaryKnobInteraction } from "./xr/XRRotaryKnobInteraction.ts";
 import { XRHandKeyboardInteraction } from "./xr/XRHandKeyboardInteraction.ts";
+import { SynthTestPlayer } from "./xr/SynthTestPlayer.ts";
 import type { WamGuiSceneDocument } from "./descriptor/WamGuiScene.ts";
 import type { WebXRDefaultExperience } from "@babylonjs/core/XR/webXRDefaultExperience";
 import type { WebXRCamera } from "@babylonjs/core/XR/webXRCamera";
@@ -37,6 +38,7 @@ function getViewerElements(): {
     hint: HTMLParagraphElement;
     vrButton: HTMLButtonElement;
     vrStatus: HTMLSpanElement;
+    testSoundButton?: HTMLButtonElement;
     placementUI?: HTMLDivElement;
     placementControls?: HTMLDivElement;
     placementToggle?: HTMLButtonElement;
@@ -48,6 +50,7 @@ function getViewerElements(): {
     const hint = document.getElementById("synth-hint");
     const vrButton = document.getElementById("vr-button");
     const vrStatus = document.getElementById("vr-status");
+    const testSoundButton = document.getElementById("test-sound-button");
     const placementUI = document.getElementById("placement-ui");
     const placementControls = document.getElementById("placement-controls");
     const placementToggle = document.getElementById("placement-toggle");
@@ -70,6 +73,7 @@ function getViewerElements(): {
         hint,
         vrButton,
         vrStatus,
+        testSoundButton: testSoundButton instanceof HTMLButtonElement ? testSoundButton : undefined,
         placementUI: placementUI instanceof HTMLDivElement ? placementUI : undefined,
         placementControls: placementControls instanceof HTMLDivElement ? placementControls : undefined,
         placementToggle: placementToggle instanceof HTMLButtonElement ? placementToggle : undefined,
@@ -90,6 +94,7 @@ const {
     hint,
     vrButton,
     vrStatus,
+    testSoundButton,
     placementUI,
     placementControls,
     placementToggle,
@@ -129,6 +134,10 @@ let placementAnchorYaw = 0;
 let placementPanelOpen = true;
 let placementPanel: TransformNode | undefined;
 let removePlacementPanelObserver: (() => void) | undefined;
+let testSoundPlayer: SynthTestPlayer | undefined;
+let testSoundButtonRoot: TransformNode | undefined;
+let testSoundButtonTexture: DynamicTexture | undefined;
+let removeTestSoundButtonObserver: (() => void) | undefined;
 let grabObserver: Observer<Scene> | undefined;
 let controlObserver: Observer<Scene> | undefined;
 let xrInitialPoseObserver: Observer<WebXRCamera> | undefined;
@@ -138,6 +147,10 @@ let handKeyboardInteraction: XRHandKeyboardInteraction | undefined;
 const INITIAL_VR_SYNTH_DISTANCE = 1.15;
 const INITIAL_VR_SYNTH_HEIGHT_OFFSET = -0.22;
 const INITIAL_DESKTOP_CAMERA_RADIUS = 1.35;
+const TEST_SOUND_BUTTON_WIDTH = 0.20;
+const TEST_SOUND_BUTTON_HEIGHT = 0.13;
+const TEST_SOUND_BUTTON_DEPTH = 0.024;
+const TEST_SOUND_BUTTON_OFFSET = new Vector3(-0.98, 0.44, 0.28);
 const MIN_SYNTH_DISTANCE = 0.55;
 const MAX_SYNTH_DISTANCE = 2.2;
 const MAX_SYNTH_SIDE_ANGLE = Math.PI / 3; // ±60° arc in front of the user (never 360°)
@@ -193,10 +206,14 @@ const disposeViewer = (): void => {
     document.removeEventListener("keydown", resumeAudio, true);
     document.removeEventListener("fullscreenchange", handleFullscreenChange);
     vrButton.removeEventListener("click", toggleVR);
+    testSoundButton?.removeEventListener("click", toggleTestSound);
     placementControls?.removeEventListener("click", onPlacementControlsClick);
     placementToggle?.removeEventListener("click", onPlacementToggleClick);
     disableXRGrab();
     hidePlacementPanel();
+    hideTestSoundButton();
+    testSoundPlayer?.dispose();
+    testSoundPlayer = undefined;
     if (desktopVRActive) setDesktopVR(false);
     if (xrExperience && xrInitialPoseObserver) {
         xrExperience.baseExperience.onInitialXRPoseSetObservable.remove(xrInitialPoseObserver);
@@ -404,6 +421,7 @@ function isSynthFrameMesh(mesh: AbstractMesh): boolean {
         || metadata.sceneInteractiveNodeId !== null
         || typeof metadata.sceneKeyboardNote === "number"
         || typeof metadata.synthPlacementAction === "string"
+        || metadata.synthTestSoundButton === true
     ) return false;
 
     let node: Node | null = mesh;
@@ -569,7 +587,8 @@ function updateXRControls(): void {
         controller.getWorldPointerRayToRef(ray);
         const pick = viewer.scene.pickWithRay(ray, mesh =>
             typeof mesh.metadata?.sceneInteractiveNodeId === "string"
-            || typeof mesh.metadata?.sceneKeyboardNote === "number",
+            || typeof mesh.metadata?.sceneKeyboardNote === "number"
+            || mesh.metadata?.synthTestSoundButton === true,
         );
         const pickedMesh = pick?.pickedMesh;
         const pickedId = typeof pick?.pickedMesh?.metadata?.sceneInteractiveNodeId === "string"
@@ -578,6 +597,7 @@ function updateXRControls(): void {
         const keyboardNote = typeof pickedMesh?.metadata?.sceneKeyboardNote === "number"
             ? pickedMesh.metadata.sceneKeyboardNote
             : null;
+        const isTestSoundHit = pickedMesh?.metadata?.synthTestSoundButton === true;
         const triggerPressed = Boolean(controller.motionController?.getComponent("xr-standard-trigger")?.pressed);
         const triggerWasPressed = controllerTriggerStates.get(controllerId) ?? false;
         const knobEngaged = knobInteraction_.isEngaged(controllerId);
@@ -608,6 +628,23 @@ function updateXRControls(): void {
                         height: geometry.height,
                         radius: Math.max(geometry.width, geometry.height) / 2,
                         shape: "key",
+                        snapped: true,
+                        locked: triggerPressed,
+                    });
+                } else {
+                    viewer.setControllerKnobCursor(controllerId, null);
+                }
+            } else if (targetMesh && isTestSoundHit) {
+                const geometry = getTestSoundButtonCursorGeometry();
+                if (geometry) {
+                    viewer.setControllerKnobCursor(controllerId, {
+                        position: geometry.position,
+                        normal: geometry.normal,
+                        up: geometry.up,
+                        width: geometry.width,
+                        height: geometry.height,
+                        radius: Math.max(geometry.width, geometry.height) / 2,
+                        shape: "switch",
                         snapped: true,
                         locked: triggerPressed,
                     });
@@ -645,6 +682,9 @@ function updateXRControls(): void {
             if (lampHit && !activatedNodeIds.has(lampHit.nodeId)) {
                 viewer.activateControllerControl(lampHit.nodeId, lampHit.value);
                 activatedNodeIds.add(lampHit.nodeId);
+            } else if (isTestSoundHit && !activatedNodeIds.has("synth-test-sound")) {
+                toggleTestSound();
+                activatedNodeIds.add("synth-test-sound");
             } else if (pickedId && toggleControlIds.has(pickedId) && !activatedNodeIds.has(pickedId)) {
                 viewer.activateControllerControl(pickedId);
                 activatedNodeIds.add(pickedId);
@@ -976,6 +1016,177 @@ function hidePlacementPanel(): void {
     placementPanel = undefined;
 }
 
+function ensureTestSoundPlayer(): SynthTestPlayer {
+    if (!testSoundPlayer) {
+        testSoundPlayer = new SynthTestPlayer(
+            (voiceId, note) => {
+                sceneView?.setKeyboardNoteFromController(voiceId, note);
+            },
+            {
+                onStateChange: () => updateTestSoundUI(),
+            },
+        );
+    }
+    return testSoundPlayer;
+}
+
+function toggleTestSound(): void {
+    resumeAudio();
+    ensureTestSoundPlayer().toggle();
+}
+
+function updateTestSoundUI(): void {
+    const playing = testSoundPlayer?.isPlaying ?? false;
+    if (testSoundButton) {
+        testSoundButton.setAttribute("aria-pressed", String(playing));
+        const label = playing ? "Stop test sound loop" : "Play test sound loop";
+        testSoundButton.setAttribute("aria-label", label);
+        testSoundButton.title = label;
+    }
+    updateTestSoundButtonTexture();
+}
+
+function updateTestSoundButtonTexture(): void {
+    const texture = testSoundButtonTexture;
+    if (!texture) return;
+    const playing = testSoundPlayer?.isPlaying ?? false;
+    const context = texture.getContext() as CanvasRenderingContext2D;
+    const width = 512;
+    const height = 320;
+    context.clearRect(0, 0, width, height);
+
+    context.fillStyle = playing ? "#2d1814" : "#25221e";
+    context.fillRect(0, 0, width, height);
+
+    context.strokeStyle = playing ? "#ff4d2e" : "#b8ab96";
+    context.lineWidth = 14;
+    context.strokeRect(14, 14, width - 28, height - 28);
+
+    context.beginPath();
+    context.arc(54, 54, 14, 0, Math.PI * 2);
+    context.fillStyle = playing ? "#ff3b22" : "#6f685e";
+    context.fill();
+
+    context.fillStyle = playing ? "#ffd8cc" : "#f1ebe0";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.font = "bold 52px Arial";
+    context.fillText(playing ? "■  STOP SOUND" : "▶  TEST SOUND", width / 2, height * 0.48);
+
+    context.fillStyle = playing ? "#ff8a70" : "#b8ab96";
+    context.font = "bold 28px Arial";
+    context.fillText(playing ? "PLAYING KEYBOARD LOOP" : "CLICK TO PLAY LOOP", width / 2, height * 0.74);
+
+    texture.update();
+}
+
+function getTestSoundButtonCursorGeometry(): {
+    position: Vector3;
+    normal: Vector3;
+    up: Vector3;
+    width: number;
+    height: number;
+} | null {
+    const root = testSoundButtonRoot;
+    if (!root) return null;
+    const world = root.computeWorldMatrix(true);
+    const normal = Vector3.TransformNormal(new Vector3(0, 0, 1), world).normalize();
+    const up = Vector3.TransformNormal(new Vector3(0, 1, 0), world).normalize();
+    const localFaceCenter = new Vector3(0, 0, TEST_SOUND_BUTTON_DEPTH / 2 + 0.005);
+    const position = Vector3.TransformCoordinates(localFaceCenter, world);
+    return {
+        position,
+        normal,
+        up,
+        width: (TEST_SOUND_BUTTON_WIDTH + 0.015) * placementScale,
+        height: (TEST_SOUND_BUTTON_HEIGHT + 0.015) * placementScale,
+    };
+}
+
+function createTestSoundButton(): void {
+    const viewer = sceneView;
+    if (!viewer || testSoundButtonRoot) return;
+
+    const root = new TransformNode("synth-test-sound-button-root", viewer.scene);
+    root.parent = viewer.container;
+    root.position.copyFrom(TEST_SOUND_BUTTON_OFFSET);
+    testSoundButtonRoot = root;
+
+    const housing = MeshBuilder.CreateBox("synth-test-sound-button-housing", {
+        width: TEST_SOUND_BUTTON_WIDTH,
+        height: TEST_SOUND_BUTTON_HEIGHT,
+        depth: TEST_SOUND_BUTTON_DEPTH,
+    }, viewer.scene);
+    housing.parent = root;
+    housing.metadata = { synthTestSoundButton: true };
+    const housingMaterial = new StandardMaterial("synth-test-sound-button-housing-material", viewer.scene);
+    housingMaterial.diffuseColor = new Color3(0.08, 0.075, 0.07);
+    housingMaterial.emissiveColor = new Color3(0.03, 0.028, 0.025);
+    housingMaterial.specularColor = new Color3(0.15, 0.14, 0.12);
+    housing.material = housingMaterial;
+
+    const face = MeshBuilder.CreatePlane("synth-test-sound-button-face", {
+        width: TEST_SOUND_BUTTON_WIDTH - 0.014,
+        height: TEST_SOUND_BUTTON_HEIGHT - 0.014,
+    }, viewer.scene);
+    face.parent = root;
+    face.position.set(0, 0, TEST_SOUND_BUTTON_DEPTH / 2 + 0.001);
+    face.rotation.y = Math.PI;
+    face.metadata = { synthTestSoundButton: true };
+
+    const texture = new DynamicTexture(
+        "synth-test-sound-button-texture",
+        { width: 512, height: 320 },
+        viewer.scene,
+        true,
+    );
+    testSoundButtonTexture = texture;
+    updateTestSoundButtonTexture();
+
+    const faceMaterial = new StandardMaterial("synth-test-sound-button-face-material", viewer.scene);
+    faceMaterial.disableLighting = true;
+    faceMaterial.emissiveColor = Color3.White();
+    faceMaterial.diffuseTexture = texture;
+    faceMaterial.backFaceCulling = false;
+    face.material = faceMaterial;
+
+    const observer = viewer.scene.onPointerObservable.add(pointerInfo => {
+        if (pointerInfo.type !== PointerEventTypes.POINTERDOWN) return;
+        if (pointerInfo.pickInfo?.pickedMesh?.metadata?.synthTestSoundButton !== true) return;
+        const isXRPointer = Boolean(
+            pointerInfo.event
+            && "pointerType" in pointerInfo.event
+            && pointerInfo.event.pointerType === "xr",
+        );
+        if (isXRPointer && xrExperience?.baseExperience.state === WebXRState.IN_XR) {
+            const pointerId = "pointerId" in pointerInfo.event ? pointerInfo.event.pointerId : undefined;
+            const controller = typeof pointerId === "number"
+                ? xrExperience.pointerSelection.getXRControllerByPointerId(pointerId)
+                : null;
+            const isHand = Boolean(
+                controller
+                && (handKeyboardInteraction?.isHandController(controller.uniqueId) || controller.inputSource.hand),
+            );
+            if (!isHand) return;
+        }
+        toggleTestSound();
+        pointerInfo.event?.preventDefault();
+    });
+    removeTestSoundButtonObserver = () => viewer.scene.onPointerObservable.remove(observer);
+}
+
+function hideTestSoundButton(): void {
+    testSoundPlayer?.stop();
+    removeTestSoundButtonObserver?.();
+    removeTestSoundButtonObserver = undefined;
+    if (testSoundButtonRoot) {
+        for (const mesh of testSoundButtonRoot.getChildMeshes()) mesh.material?.dispose(false, true);
+        testSoundButtonRoot.dispose();
+        testSoundButtonRoot = undefined;
+    }
+    testSoundButtonTexture = undefined;
+}
+
 function moveDesktopCamera(): void {
     const camera = desktopVRCamera;
     const viewer = sceneView;
@@ -1033,6 +1244,7 @@ function updateAimTarget(clientX: number, clientY: number): void {
     );
     const mesh = pick?.hit ? pick.pickedMesh : null;
     const keyboardNote = mesh?.metadata?.sceneKeyboardNote;
+    const isTestSoundButton = mesh?.metadata?.synthTestSoundButton === true;
     const nodeId = typeof mesh?.metadata?.sceneInteractiveNodeId === "string"
         ? mesh.metadata.sceneInteractiveNodeId
         : null;
@@ -1040,13 +1252,15 @@ function updateAimTarget(clientX: number, clientY: number): void {
         ? sceneDocument.nodes.find(candidate => candidate.id === nodeId)
         : undefined;
     const behavior = node?.kind === "interactive" ? node.interaction.behavior : undefined;
-    const target = typeof keyboardNote === "number" || node?.kind === "interactive";
+    const target = isTestSoundButton || typeof keyboardNote === "number" || node?.kind === "interactive";
     aim.classList.toggle("is-target", target);
-    aimLabel.textContent = typeof keyboardNote === "number"
-        ? `Key ${keyboardNote} · click and hold`
-        : node?.kind === "interactive"
-            ? `${node.name} · ${behavior === "rotary" || behavior === "slider" ? "click and drag" : "click"}`
-            : "";
+    aimLabel.textContent = isTestSoundButton
+        ? (testSoundPlayer?.isPlaying ? "Test Sound · click to stop" : "Test Sound · click to play")
+        : typeof keyboardNote === "number"
+            ? `Key ${keyboardNote} · click and hold`
+            : node?.kind === "interactive"
+                ? `${node.name} · ${behavior === "rotary" || behavior === "slider" ? "click and drag" : "click"}`
+                : "";
 }
 
 function onDesktopVRPointerDown(event: PointerEvent): void {
@@ -1120,6 +1334,7 @@ function setDesktopVR(enabled: boolean): void {
         desktopVRCanvas?.addEventListener("pointermove", onDesktopVRPointerMove, true);
         desktopVRCanvas?.addEventListener("pointerup", onDesktopVRPointerEnd, true);
         desktopVRCanvas?.addEventListener("pointercancel", onDesktopVRPointerEnd, true);
+        createTestSoundButton();
         hint.textContent = "Move: WASD (ZQSD on AZERTY) · look: Shift + drag · click keys/switches, drag knobs";
     } else {
         desktopVRActive = false;
@@ -1201,6 +1416,7 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
                 });
                 // Temporarily disabled; uncomment to restore the in-VR placement panel.
                 // createPlacementPanel();
+                createTestSoundButton();
                 enableXRGrab();
                 hint.textContent = "Point at a knob until the ring snaps on, hold trigger to lock it, then use the thumbstick to turn it · hold trigger on keys to play · trigger to toggle switches · grip frame to move/turn · two grips also resize";
             } else {
@@ -1210,11 +1426,13 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
                 }
                 disableXRGrab();
                 hidePlacementPanel();
+                testSoundButtonRoot?.setEnabled(false);
                 placementPosition = Vector3.Zero();
                 placementScale = 1;
                 placementRotation = Quaternion.Identity();
                 applyPlacementTransform();
                 viewer.fitScene();
+                testSoundButtonRoot?.setEnabled(true);
                 viewer.camera.alpha = Math.PI / 2;
                 viewer.camera.beta = Math.PI / 2.35;
                 viewer.camera.radius = INITIAL_DESKTOP_CAMERA_RADIUS;
@@ -1282,6 +1500,7 @@ function toggleVR(): void {
 }
 
 vrButton.addEventListener("click", toggleVR);
+testSoundButton?.addEventListener("click", toggleTestSound);
 placementControls?.addEventListener("click", onPlacementControlsClick);
 placementToggle?.addEventListener("click", onPlacementToggleClick);
 updatePlacementToggle();
@@ -1375,6 +1594,8 @@ async function showSynth(): Promise<void> {
         placementCenter = viewer.camera.target.clone();
         capturePlacementAnchor(viewer.camera);
         applyPlacementTransform();
+        createTestSoundButton();
+        updateTestSoundUI();
         viewer.startRenderLoop();
         const vrReady = prepareVR(viewer);
 
