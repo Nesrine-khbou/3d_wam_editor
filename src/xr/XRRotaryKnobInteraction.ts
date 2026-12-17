@@ -11,6 +11,8 @@ export interface XRRotaryKnobInteractionOptions {
     deadZone?: number;
     /** Seconds to sweep the whole min..max range with the stick fully deflected. */
     fullSweepSeconds?: number;
+    /** Controller roll angle (radians) to sweep the whole min..max range. */
+    fullSweepRollRadians?: number;
 }
 
 interface ControllerState {
@@ -37,12 +39,14 @@ export class XRRotaryKnobInteraction {
     private readonly hysteresis: number;
     private readonly deadZone: number;
     private readonly fullSweepSeconds: number;
+    private readonly fullSweepRollRadians: number;
 
     constructor(private readonly viewer: WamGui3DPane, options: XRRotaryKnobInteractionOptions = {}) {
         this.magnetRadiusScale = options.magnetRadiusScale ?? 1.8;
         this.hysteresis = options.hysteresis ?? 1.3;
-        this.deadZone = options.deadZone ?? 0.15;
-        this.fullSweepSeconds = options.fullSweepSeconds ?? 2.5;
+        this.deadZone = options.deadZone ?? 0.12;
+        this.fullSweepSeconds = options.fullSweepSeconds ?? 1.4;
+        this.fullSweepRollRadians = options.fullSweepRollRadians ?? Math.PI * 0.85;
     }
 
     /** True when the controller is hovering or holding a knob (other ray actions should yield). */
@@ -144,7 +148,7 @@ export class XRRotaryKnobInteraction {
             } else if (state.prevUp) {
                 const angle = this.rollAngle(state.prevUp, up, this.ray.direction);
                 if (Math.abs(angle) > 0.002) {
-                    state.lockedValue = Math.max(0, Math.min(1, state.lockedValue + angle / (Math.PI * 1.5)));
+                    state.lockedValue = Math.max(0, Math.min(1, state.lockedValue + angle / this.fullSweepRollRadians));
                     this.viewer.setKnobNormalizedValue(locked.nodeId, state.lockedValue);
                 }
             }
