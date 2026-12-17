@@ -1024,7 +1024,7 @@ export class WamGui3DPane implements IContentRenderer{
         touched: boolean
         distance: number
     } | null {
-        const hoverDistance = 0.050
+        const hoverDistance = 0.060
         let best: {
             key: string
             nodeId: string
@@ -1061,7 +1061,7 @@ export class WamGui3DPane implements IContentRenderer{
                 if (dist < minDist) minDist = dist
             }
             if (minDist > hoverDistance) continue
-            const touchDistance = previouslyTouchedKey === nodeId ? 0.030 : 0.014
+            const touchDistance = previouslyTouchedKey === nodeId ? 0.034 : 0.020
             consider({
                 key: nodeId,
                 nodeId,
@@ -1087,8 +1087,8 @@ export class WamGui3DPane implements IContentRenderer{
                 const key = `${interactiveNodeId}:${node.interaction_value}`
                 const visualRadius = Math.max(geometry.width, geometry.height) / 2.9
                 const touchDistance = previouslyTouchedKey === key
-                    ? Math.max(visualRadius * 2.0, 0.030)
-                    : Math.max(visualRadius * 1.4, 0.014)
+                    ? Math.max(visualRadius * 2.2, 0.034)
+                    : Math.max(visualRadius * 1.6, 0.020)
                 consider({
                     key,
                     nodeId: interactiveNodeId,

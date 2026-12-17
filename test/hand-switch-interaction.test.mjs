@@ -83,23 +83,23 @@ test("slight index-finger relaxation or slow drift does NOT click switch", () =>
         timestampMs: 250,
     });
 
-    // Slight relaxation (0.88 -> 0.50) is NOT a full air-tap
+    // Tiny relaxation (0.88 -> 0.74) is NOT an air-tap
     let r = detector.update({
         aimedTargetKey: "switch-2",
-        indexCurlDot: 0.50,
+        indexCurlDot: 0.74,
         otherFingersAvgCurlDot: -0.1,
         thumbIndexRatio: 0.80,
         timestampMs: 350,
     });
     assert.equal(r.clickedTargetKey, null);
 
-    // Slowly dropping past 400ms tap window does NOT click
+    // Slowly dropping past 600ms tap window does NOT click
     r = detector.update({
         aimedTargetKey: "switch-2",
         indexCurlDot: 0.10,
         otherFingersAvgCurlDot: -0.1,
         thumbIndexRatio: 0.80,
-        timestampMs: 850,
+        timestampMs: 1050,
     });
     assert.equal(r.clickedTargetKey, null);
 });
@@ -160,4 +160,57 @@ test("closing all fingers into a fist does not trigger an air-tap switch click",
         timestampMs: 340,
     });
     assert.equal(r.clickedTargetKey, null);
+});
+
+test("slightly bent hand still clicks on air-tap, while overly bent hand does not arm", () => {
+    const detector = new HandFarTouchDetector();
+
+    // Slightly angled hand (indexCurlDot ~0.64) arms after 90ms and clicks on tap
+    detector.update({
+        aimedTargetKey: "switch-5",
+        indexCurlDot: 0.64,
+        otherFingersAvgCurlDot: -0.15,
+        thumbIndexRatio: 0.80,
+        timestampMs: 100,
+    });
+    detector.update({
+        aimedTargetKey: "switch-5",
+        indexCurlDot: 0.64,
+        otherFingersAvgCurlDot: -0.15,
+        thumbIndexRatio: 0.80,
+        timestampMs: 210,
+    });
+    const clicked = detector.update({
+        aimedTargetKey: "switch-5",
+        indexCurlDot: 0.34,
+        otherFingersAvgCurlDot: -0.20,
+        thumbIndexRatio: 0.75,
+        timestampMs: 310,
+    });
+    assert.equal(clicked.clickedTargetKey, "switch-5");
+
+    // Overly bent hand (indexCurlDot ~0.38) never arms
+    detector.reset();
+    detector.update({
+        aimedTargetKey: "switch-6",
+        indexCurlDot: 0.38,
+        otherFingersAvgCurlDot: -0.15,
+        thumbIndexRatio: 0.80,
+        timestampMs: 100,
+    });
+    detector.update({
+        aimedTargetKey: "switch-6",
+        indexCurlDot: 0.38,
+        otherFingersAvgCurlDot: -0.15,
+        thumbIndexRatio: 0.80,
+        timestampMs: 250,
+    });
+    const notClicked = detector.update({
+        aimedTargetKey: "switch-6",
+        indexCurlDot: 0.15,
+        otherFingersAvgCurlDot: -0.18,
+        thumbIndexRatio: 0.75,
+        timestampMs: 350,
+    });
+    assert.equal(notClicked.clickedTargetKey, null);
 });

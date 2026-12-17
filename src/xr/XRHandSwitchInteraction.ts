@@ -6,6 +6,7 @@ import { WebXRHandJoint } from "@babylonjs/core/XR/features/WebXRHandTracking";
 import type { WebXRHand, WebXRHandTracking } from "@babylonjs/core/XR/features/WebXRHandTracking";
 import type { WamGui3DPane } from "../editor/WamGui3DPane.ts";
 import { HandFarTouchDetector } from "./handSwitchGesture.ts";
+import { XRMagneticWandVisual } from "./XRMagneticWandVisual.ts";
 
 export interface SwitchCursorGeometry {
     position: Vector3;
@@ -36,15 +37,15 @@ interface SmoothedRayState {
     direction: Vector3;
 }
 
-const DIRECT_TOUCH_DEBOUNCE_MS = 320;
-const DIRECT_TOUCH_ENGAGE_DIST = 0.014;
-const DIRECT_TOUCH_HOLD_DIST = 0.030;
-const DIRECT_TOUCH_HOVER_DIST = 0.050;
+const DIRECT_TOUCH_DEBOUNCE_MS = 260;
+const DIRECT_TOUCH_ENGAGE_DIST = 0.020;
+const DIRECT_TOUCH_HOLD_DIST = 0.034;
+const DIRECT_TOUCH_HOVER_DIST = 0.060;
 const DIRECT_TOUCH_CONFIRM_FRAMES = 2;
-const DIRECT_TOUCH_MIN_INDEX_CURL = 0.45;
+const DIRECT_TOUCH_MIN_INDEX_CURL = 0.25;
 const RAY_SMOOTH_ALPHA = 0.16;
-const MAGNETIC_SNAP_RADIUS = 0.045;
-const MAGNETIC_STICKY_RADIUS = 0.080;
+const MAGNETIC_SNAP_RADIUS = 0.055;
+const MAGNETIC_STICKY_RADIUS = 0.095;
 
 const OTHER_FINGER_JOINTS: ReadonlyArray<{ proximal: WebXRHandJoint; tip: WebXRHandJoint }> = [
     { proximal: WebXRHandJoint.MIDDLE_FINGER_PHALANX_PROXIMAL, tip: WebXRHandJoint.MIDDLE_FINGER_TIP },
@@ -52,13 +53,33 @@ const OTHER_FINGER_JOINTS: ReadonlyArray<{ proximal: WebXRHandJoint; tip: WebXRH
     { proximal: WebXRHandJoint.PINKY_FINGER_PHALANX_PROXIMAL, tip: WebXRHandJoint.PINKY_FINGER_TIP },
 ];
 
-function fingerCurlDot(wrist: Vector3, proximal: Vector3, tip: Vector3): number | null {
-    const base = proximal.subtract(wrist);
-    const seg = tip.subtract(proximal);
-    const lenA = base.length();
-    const lenB = seg.length();
+function segmentDot(a: Vector3, b: Vector3, c: Vector3): number | null {
+    const seg1 = b.subtract(a);
+    const seg2 = c.subtract(b);
+    const lenA = seg1.length();
+    const lenB = seg2.length();
     if (lenA < 1e-5 || lenB < 1e-5) return null;
-    return Vector3.Dot(base, seg) / (lenA * lenB);
+    return Vector3.Dot(seg1, seg2) / (lenA * lenB);
+}
+
+/**
+ * Measures index finger straightness using the index metacarpal -> proximal -> intermediate -> tip
+ * chain so slight left/right hand tilt does not skew straightness, while bending either at the
+ * knuckle or middle joint cleanly registers an air-tap.
+ */
+function indexFingerCurlDot(
+    wrist: Vector3,
+    metacarpal: Vector3 | null,
+    proximal: Vector3,
+    intermediate: Vector3 | null,
+    tip: Vector3,
+): number | null {
+    const knuckleDot = segmentDot(metacarpal ?? wrist, proximal, tip);
+    if (knuckleDot === null) return null;
+    if (!intermediate) return knuckleDot;
+    const pipDot = segmentDot(proximal, intermediate, tip);
+    if (pipDot === null) return knuckleDot;
+    return (knuckleDot + pipDot) * 0.5;
 }
 
 /**
@@ -80,6 +101,7 @@ export class XRHandSwitchInteraction {
     private readonly directPendingTouch = new Map<string, { key: string; frames: number }>();
     private readonly directCooldownUntil = new Map<string, number>();
     private readonly latchedTargets = new Map<string, ResolvedSwitchTarget>();
+    private readonly wandVisuals = new Map<string, XRMagneticWandVisual>();
     private readonly activeCursorIds = new Set<string>();
     private addedObserver: Observer<WebXRHand> | null = null;
     private removedObserver: Observer<WebXRHand> | null = null;
@@ -137,14 +159,16 @@ export class XRHandSwitchInteraction {
 
             const wrist = this.readJointPosition(hand, WebXRHandJoint.WRIST);
             const middleProximal = this.readJointPosition(hand, WebXRHandJoint.MIDDLE_FINGER_PHALANX_PROXIMAL);
+            const indexMetacarpal = this.readJointPosition(hand, WebXRHandJoint.INDEX_FINGER_METACARPAL);
             const indexProximal = this.readJointPosition(hand, WebXRHandJoint.INDEX_FINGER_PHALANX_PROXIMAL);
+            const indexIntermediate = this.readJointPosition(hand, WebXRHandJoint.INDEX_FINGER_PHALANX_INTERMEDIATE);
             const indexTip = this.readJointPosition(hand, WebXRHandJoint.INDEX_FINGER_TIP);
             if (!wrist || !middleProximal || !indexProximal || !indexTip) {
                 this.clearHand(controllerId);
                 continue;
             }
 
-            const indexCurl = fingerCurlDot(wrist, indexProximal, indexTip);
+            const indexCurl = indexFingerCurlDot(wrist, indexMetacarpal, indexProximal, indexIntermediate, indexTip);
             if (indexCurl === null) {
                 this.clearHand(controllerId);
                 continue;
@@ -160,6 +184,7 @@ export class XRHandSwitchInteraction {
                 this.smoothedRays.delete(controllerId);
                 this.tapFrozen.delete(controllerId);
                 this.latchedTargets.delete(controllerId);
+                this.wandVisuals.get(controllerId)?.hide();
 
                 let isTouched = false;
                 if (directHit.touched) {
@@ -202,7 +227,7 @@ export class XRHandSwitchInteraction {
                 const prox = this.readJointPosition(hand, joints.proximal);
                 const tip = this.readJointPosition(hand, joints.tip);
                 if (!prox || !tip) continue;
-                const c = fingerCurlDot(wrist, prox, tip);
+                const c = segmentDot(wrist, prox, tip);
                 if (c !== null) {
                     otherSum += c;
                     otherCount += 1;
@@ -261,9 +286,23 @@ export class XRHandSwitchInteraction {
 
             if (displayTarget) {
                 this.showCursor(cursorId, displayTarget, result.flashActive);
+                let wand = this.wandVisuals.get(controllerId);
+                if (!wand) {
+                    wand = new XRMagneticWandVisual(this.viewer.scene, controllerId);
+                    this.wandVisuals.set(controllerId, wand);
+                }
+                wand.update(
+                    smoothedRay.origin,
+                    smoothedRay.direction,
+                    displayTarget.geometry.position,
+                    displayTarget.geometry.normal,
+                    result.flashActive,
+                    now / 1000,
+                );
                 seenCursorIds.add(cursorId);
             } else {
                 this.latchedTargets.delete(controllerId);
+                this.wandVisuals.get(controllerId)?.hide();
                 this.viewer.setControllerKnobCursor(cursorId, null);
             }
         }
@@ -288,11 +327,14 @@ export class XRHandSwitchInteraction {
         this.tapFrozen.clear();
         for (const detector of this.farDetectors.values()) detector.reset();
         this.farDetectors.clear();
+        for (const wand of this.wandVisuals.values()) wand.hide();
         this.rawRays.clear();
     }
 
     dispose(): void {
         this.reset();
+        for (const wand of this.wandVisuals.values()) wand.dispose();
+        this.wandVisuals.clear();
         if (this.handTracking) {
             if (this.addedObserver) this.handTracking.onHandAddedObservable.remove(this.addedObserver);
             if (this.removedObserver) this.handTracking.onHandRemovedObservable.remove(this.removedObserver);
@@ -311,6 +353,7 @@ export class XRHandSwitchInteraction {
         this.latchedTargets.delete(controllerId);
         this.smoothedRays.delete(controllerId);
         this.tapFrozen.delete(controllerId);
+        this.wandVisuals.get(controllerId)?.hide();
         this.farDetectors.get(controllerId)?.reset();
     }
 

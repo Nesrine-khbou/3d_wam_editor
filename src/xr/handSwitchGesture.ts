@@ -13,21 +13,21 @@ export interface FarTouchResult {
     tapInProgress: boolean;
 }
 
-const CLICK_COOLDOWN_MS = 360;
+const CLICK_COOLDOWN_MS = 260;
 const FLASH_DURATION_MS = 180;
-const TARGET_LATCH_MS = 320;
+const TARGET_LATCH_MS = 350;
 
-// Balanced index-finger air-tap parameters: natural downward tap clicks reliably,
-// while accidental hand motion, slight relaxation, pinch, and fist-closing do not.
-const POINT_STRAIGHT_MIN_CURL = 0.68;
-const POINT_STABLE_MS = 90;
-const TAP_START_DROP = 0.10;
-const TAP_DOWN_MAX_CURL = 0.42;
-const TAP_MIN_TOTAL_DROP = 0.30;
-const TAP_MAX_DURATION_MS = 480;
-const TAP_REARM_INDEX_CURL = 0.62;
-const TAP_MAX_OTHER_FINGER_DROP = 0.22;
-const PINCH_EXCLUSION_RATIO = 0.32;
+// Flexible index-finger air-tap parameters: works with straight or naturally relaxed/angled
+// pointing and light taps, while still rejecting pinch, fist-closing, and slow drift.
+const POINT_STRAIGHT_MIN_CURL = 0.48;
+const POINT_STABLE_MS = 50;
+const TAP_START_DROP = 0.08;
+const TAP_DOWN_MAX_CURL = 0.52;
+const TAP_MIN_TOTAL_DROP = 0.20;
+const TAP_MAX_DURATION_MS = 600;
+const TAP_REARM_INDEX_CURL = 0.46;
+const TAP_MAX_OTHER_FINGER_DROP = 0.32;
+const PINCH_EXCLUSION_RATIO = 0.28;
 
 /**
  * Pure state machine for far-pointing switch clicks requiring a clean index-finger air-tap
@@ -87,7 +87,8 @@ export class HandFarTouchDetector {
         let tapInProgress = false;
 
         if (activeTargetKey !== null && !this.needsRearm && !isPinching) {
-            if (indexCurlDot >= POINT_STRAIGHT_MIN_CURL) {
+            const dropFromPeak = this.armed ? this.armedPeakCurl - indexCurlDot : 0;
+            if (indexCurlDot >= POINT_STRAIGHT_MIN_CURL && dropFromPeak < TAP_START_DROP) {
                 if (this.straightSinceMs === null) {
                     this.straightSinceMs = timestampMs;
                 }
