@@ -1006,6 +1006,219 @@ export class WamGui3DPane implements IContentRenderer{
         return best ? { nodeId: best.nodeId, value: best.value, geometry: best.geometry } : null
     }
 
+    /**
+     * Finds the closest toggle switch or filter lamp hovered or directly touched by a world-space
+     * fingertip position, using touch hysteresis so pressing a switch never double-toggles.
+     */
+    findSwitchAtPoint(
+        worldPoint: Vector3,
+        eye: Vector3,
+        toggleIds: ReadonlySet<string>,
+        previouslyTouchedKey: string | null = null,
+    ): {
+        key: string
+        nodeId: string
+        value?: number
+        shape: "switch" | "lamp"
+        geometry: CursorGeometry
+        touched: boolean
+        distance: number
+    } | null {
+        const hoverDistance = 0.050
+        let best: {
+            key: string
+            nodeId: string
+            value?: number
+            shape: "switch" | "lamp"
+            geometry?: CursorGeometry
+            touched: boolean
+            distance: number
+        } | null = null
+
+        const consider = (candidate: NonNullable<typeof best>): void => {
+            if (
+                !best
+                || (candidate.touched !== best.touched && candidate.touched)
+                || (candidate.touched === best.touched && candidate.distance < best.distance)
+            ) {
+                best = candidate
+            }
+        }
+
+        for (const nodeId of toggleIds) {
+            const runtimeNode = this.sceneNodes.get(nodeId)
+            if (!runtimeNode) continue
+            const meshes = runtimeNode.getChildMeshes(false).filter(mesh => mesh.isEnabled() && mesh.isPickable)
+            if (meshes.length === 0) continue
+            let minDist = Infinity
+            for (const mesh of meshes) {
+                mesh.computeWorldMatrix(true)
+                const box = mesh.getBoundingInfo().boundingBox
+                const clampedX = Math.max(box.minimumWorld.x, Math.min(box.maximumWorld.x, worldPoint.x))
+                const clampedY = Math.max(box.minimumWorld.y, Math.min(box.maximumWorld.y, worldPoint.y))
+                const clampedZ = Math.max(box.minimumWorld.z, Math.min(box.maximumWorld.z, worldPoint.z))
+                const dist = Math.hypot(worldPoint.x - clampedX, worldPoint.y - clampedY, worldPoint.z - clampedZ)
+                if (dist < minDist) minDist = dist
+            }
+            if (minDist > hoverDistance) continue
+            const touchDistance = previouslyTouchedKey === nodeId ? 0.030 : 0.014
+            consider({
+                key: nodeId,
+                nodeId,
+                shape: "switch",
+                touched: minDist <= touchDistance,
+                distance: minDist,
+            })
+        }
+
+        const document = this.sceneDocument
+        if (document) {
+            for (const node of document.nodes) {
+                if (node.kind !== "primitive" || typeof node.interaction_value !== "number") continue
+                const interactiveNodeId = this.findInteractiveAncestor(node.id)
+                if (!interactiveNodeId) continue
+                const runtimeNode = this.sceneNodes.get(node.id)
+                const mesh = runtimeNode?.getChildMeshes(false).find(child => child.isEnabled() && child.isPickable)
+                if (!mesh) continue
+                const geometry = this.getLampCursorGeometry(interactiveNodeId, mesh, eye)
+                if (!geometry) continue
+                const distance = Vector3.Distance(worldPoint, geometry.position)
+                if (distance > hoverDistance) continue
+                const key = `${interactiveNodeId}:${node.interaction_value}`
+                const visualRadius = Math.max(geometry.width, geometry.height) / 2.9
+                const touchDistance = previouslyTouchedKey === key
+                    ? Math.max(visualRadius * 2.0, 0.030)
+                    : Math.max(visualRadius * 1.4, 0.014)
+                consider({
+                    key,
+                    nodeId: interactiveNodeId,
+                    value: node.interaction_value,
+                    shape: "lamp",
+                    geometry,
+                    touched: distance <= touchDistance,
+                    distance,
+                })
+            }
+        }
+
+        if (!best) return null
+        const winner = best as NonNullable<typeof best>
+        const geometry = winner.geometry ?? this.getNodeCursorGeometry(winner.nodeId, eye)
+        if (!geometry) return null
+        return {
+            key: winner.key,
+            nodeId: winner.nodeId,
+            value: winner.value,
+            shape: winner.shape,
+            geometry,
+            touched: winner.touched,
+            distance: winner.distance,
+        }
+    }
+
+    /**
+     * Magnetically picks the closest toggle switch or filter lamp near `ray`, with sticky hysteresis
+     * on `currentKey` so hand-tracked pointing attaches smoothly and doesn't diverge on small tremor.
+     */
+    pickMagneticSwitchTarget(
+        ray: Ray,
+        toggleIds: ReadonlySet<string>,
+        currentKey: string | null = null,
+        snapRadius = 0.045,
+        stickyRadius = 0.080,
+    ): {
+        key: string
+        nodeId: string
+        value?: number
+        shape: "switch" | "lamp"
+        geometry: CursorGeometry
+        distance: number
+    } | null {
+        const candidates: Array<{
+            key: string
+            nodeId: string
+            value?: number
+            shape: "switch" | "lamp"
+            geometry: CursorGeometry
+            distance: number
+        }> = []
+
+        const rayDir = ray.direction.clone().normalize()
+        const distanceToRay = (targetPos: Vector3): number | null => {
+            const toTarget = targetPos.subtract(ray.origin)
+            const t = Vector3.Dot(toTarget, rayDir)
+            if (t <= 0.02) return null
+            const closest = ray.origin.add(rayDir.scale(t))
+            return Vector3.Distance(targetPos, closest)
+        }
+
+        for (const nodeId of toggleIds) {
+            const geometry = this.getNodeCursorGeometry(nodeId, ray.origin)
+            if (!geometry) continue
+            const distance = distanceToRay(geometry.position)
+            if (distance === null || distance > stickyRadius) continue
+            candidates.push({
+                key: nodeId,
+                nodeId,
+                shape: "switch",
+                geometry,
+                distance,
+            })
+        }
+
+        const document = this.sceneDocument
+        if (document) {
+            for (const node of document.nodes) {
+                if (node.kind !== "primitive" || typeof node.interaction_value !== "number") continue
+                const interactiveNodeId = this.findInteractiveAncestor(node.id)
+                if (!interactiveNodeId) continue
+                const runtimeNode = this.sceneNodes.get(node.id)
+                const mesh = runtimeNode?.getChildMeshes(false).find(child => child.isEnabled() && child.isPickable)
+                if (!mesh) continue
+                const geometry = this.getLampCursorGeometry(interactiveNodeId, mesh, ray.origin)
+                if (!geometry) continue
+                const distance = distanceToRay(geometry.position)
+                if (distance === null || distance > stickyRadius) continue
+                candidates.push({
+                    key: `${interactiveNodeId}:${node.interaction_value}`,
+                    nodeId: interactiveNodeId,
+                    value: node.interaction_value,
+                    shape: "lamp",
+                    geometry,
+                    distance,
+                })
+            }
+        }
+
+        if (candidates.length === 0) return null
+
+        const currentCandidate = currentKey
+            ? candidates.find(candidate => candidate.key === currentKey) ?? null
+            : null
+
+        let bestSnap: (typeof candidates)[number] | null = null
+        for (const candidate of candidates) {
+            if (candidate.distance > snapRadius) continue
+            if (!bestSnap || candidate.distance < bestSnap.distance) {
+                bestSnap = candidate
+            }
+        }
+
+        if (currentCandidate) {
+            // Stay magnetically glued to the current switch unless a neighbor is clearly closer.
+            if (
+                bestSnap
+                && bestSnap.key !== currentCandidate.key
+                && bestSnap.distance < currentCandidate.distance * 0.65
+            ) {
+                return bestSnap
+            }
+            return currentCandidate
+        }
+
+        return bestSnap
+    }
+
     private measureCursorGeometry(
         meshes: AbstractMesh[],
         xAxis: Vector3,

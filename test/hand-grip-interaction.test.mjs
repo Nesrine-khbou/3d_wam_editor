@@ -25,11 +25,8 @@ function makeHand(fingerStates, scale = 1) {
         if (state === "curled") {
             return { proximal, tip: s({ x, y: -0.028, z: 0.055 }) };
         }
-        if (state === "starting-release") {
-            return { proximal, tip: s({ x, y: -0.032, z: 0.112 }) };
-        }
-        if (state === "tiny-jitter") {
-            return { proximal, tip: s({ x, y: -0.028, z: 0.092 }) };
+        if (state === "slightly-opening") {
+            return { proximal, tip: s({ x, y: -0.03, z: 0.095 }) };
         }
         throw new Error(`Unknown finger state: ${state}`);
     });
@@ -53,38 +50,74 @@ test("pointing gesture (index open, other fingers curled) does not engage grip",
     assert.equal(isHandGripping(pointing, false), false);
 });
 
-test("closed fist (all four fingers curled) engages grip across different hand sizes", () => {
+test("perfect closed fist (all four fingers curled) engages grip across different hand sizes", () => {
     assert.equal(isHandGripping(makeHand(["curled", "curled", "curled", "curled"], 0.8), false), true);
     assert.equal(isHandGripping(makeHand(["curled", "curled", "curled", "curled"], 1.0), false), true);
     assert.equal(isHandGripping(makeHand(["curled", "curled", "curled", "curled"], 1.25), false), true);
 });
 
-test("starting to release a fist immediately drops grip instead of dragging the synth", () => {
-    const startingRelease = makeHand([
-        "starting-release",
-        "starting-release",
-        "starting-release",
-        "starting-release",
-    ]);
-    assert.equal(isHandGripping(startingRelease, true), false);
-
-    // One finger jittering slightly while holding a tight fist still holds.
-    const oneFingerJitter = makeHand(["curled", "curled", "curled", "tiny-jitter"]);
-    assert.equal(isHandGripping(oneFingerJitter, true), true);
+test("non-perfect grip (even a single finger starting to open) immediately drops grip", () => {
+    const oneFingerOpening = makeHand(["curled", "curled", "curled", "slightly-opening"]);
+    assert.equal(isHandGripping(oneFingerOpening, true), false);
+    assert.equal(isHandGripping(oneFingerOpening, false), false);
 });
 
-test("classifyGripOpening freezes pose on slight loosening and releases immediately on opening", () => {
+test("classifyGripOpening freezes on tiny loosening and releases immediately on fast or gradual opening", () => {
     const tight = evaluateHandGrip(makeHand(["curled", "curled", "curled", "curled"]), true);
     assert.equal(
-        classifyGripOpening(tight.avgCurlDot, tight.avgTipToPalmRatio, tight.avgCurlDot + 0.005, tight.avgTipToPalmRatio + 0.005),
+        classifyGripOpening(
+            tight.avgCurlDot,
+            tight.avgTipToPalmRatio,
+            tight.avgCurlDot + 0.005,
+            tight.avgTipToPalmRatio + 0.002,
+            tight.avgCurlDot,
+            tight.avgTipToPalmRatio,
+        ),
         "steady",
     );
     assert.equal(
-        classifyGripOpening(tight.avgCurlDot, tight.avgTipToPalmRatio, tight.avgCurlDot + 0.06, tight.avgTipToPalmRatio + 0.02),
+        classifyGripOpening(
+            tight.avgCurlDot,
+            tight.avgTipToPalmRatio,
+            tight.avgCurlDot + 0.02,
+            tight.avgTipToPalmRatio + 0.006,
+            tight.avgCurlDot,
+            tight.avgTipToPalmRatio,
+        ),
         "freeze",
     );
     assert.equal(
-        classifyGripOpening(tight.avgCurlDot, tight.avgTipToPalmRatio, tight.avgCurlDot + 0.15, tight.avgTipToPalmRatio + 0.05),
+        classifyGripOpening(
+            tight.avgCurlDot,
+            tight.avgTipToPalmRatio,
+            tight.avgCurlDot + 0.04,
+            tight.avgTipToPalmRatio + 0.015,
+            tight.avgCurlDot,
+            tight.avgTipToPalmRatio,
+        ),
+        "release",
+    );
+    // Gradual slow opening from tightest baseline
+    assert.equal(
+        classifyGripOpening(
+            tight.avgCurlDot + 0.032,
+            tight.avgTipToPalmRatio + 0.014,
+            tight.avgCurlDot + 0.038,
+            tight.avgTipToPalmRatio + 0.017,
+            tight.avgCurlDot,
+            tight.avgTipToPalmRatio,
+        ),
+        "freeze",
+    );
+    assert.equal(
+        classifyGripOpening(
+            tight.avgCurlDot + 0.075,
+            tight.avgTipToPalmRatio + 0.033,
+            tight.avgCurlDot + 0.085,
+            tight.avgTipToPalmRatio + 0.038,
+            tight.avgCurlDot,
+            tight.avgTipToPalmRatio,
+        ),
         "release",
     );
 });

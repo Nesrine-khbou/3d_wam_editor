@@ -25,6 +25,7 @@ import { Pro54Example } from "./examples/pro54.ts";
 import { WamGui3DPane } from "./editor/WamGui3DPane.ts";
 import { XRRotaryKnobInteraction } from "./xr/XRRotaryKnobInteraction.ts";
 import { XRHandGripInteraction } from "./xr/XRHandGripInteraction.ts";
+import { XRHandSwitchInteraction } from "./xr/XRHandSwitchInteraction.ts";
 import { SynthTestPlayer } from "./xr/SynthTestPlayer.ts";
 import type { WamGuiSceneDocument } from "./descriptor/WamGuiScene.ts";
 import type { WebXRDefaultExperience } from "@babylonjs/core/XR/webXRDefaultExperience";
@@ -143,6 +144,7 @@ let controlObserver: Observer<Scene> | undefined;
 let xrInitialPoseObserver: Observer<WebXRCamera> | undefined;
 let knobInteraction: XRRotaryKnobInteraction | undefined;
 let handGripInteraction: XRHandGripInteraction | undefined;
+let handSwitchInteraction: XRHandSwitchInteraction | undefined;
 
 const INITIAL_VR_SYNTH_DISTANCE = 1.15;
 const INITIAL_VR_SYNTH_HEIGHT_OFFSET = -0.22;
@@ -221,6 +223,8 @@ const disposeViewer = (): void => {
     }
     handGripInteraction?.dispose();
     handGripInteraction = undefined;
+    handSwitchInteraction?.dispose();
+    handSwitchInteraction = undefined;
     xrExperience?.dispose();
     xrExperience = undefined;
     if (sceneView) {
@@ -567,11 +571,13 @@ function updateXRControls(): void {
         viewer?.releaseControllerKnobClips();
         knobInteraction?.reset();
         handGripInteraction?.reset();
+        handSwitchInteraction?.reset();
         controllerRays.clear();
         controllerTriggerStates.clear();
         return;
     }
 
+    handSwitchInteraction?.update(new Set(activeGrabs.keys()));
     const wandControllers = experience.input.controllers.filter(controller =>
         !handGripInteraction?.isHandController(controller.uniqueId)
         && !controller.inputSource.hand,
@@ -829,6 +835,7 @@ function disableXRGrab(): void {
     knobInteraction?.reset();
     knobInteraction = undefined;
     handGripInteraction?.reset();
+    handSwitchInteraction?.reset();
     controllerRays.clear();
     controllerTriggerStates.clear();
 }
@@ -1083,6 +1090,23 @@ function updateTestSoundButtonTexture(): void {
     context.fillText(playing ? "PLAYING KEYBOARD LOOP" : "CLICK TO PLAY LOOP", width / 2, height * 0.74);
 
     texture.update();
+}
+
+function getTestSoundButtonDistance(point: Vector3): number | null {
+    const root = testSoundButtonRoot;
+    if (!root || !root.isEnabled()) return null;
+    let minDist = Infinity;
+    for (const mesh of root.getChildMeshes(false)) {
+        if (!mesh.isEnabled()) continue;
+        mesh.computeWorldMatrix(true);
+        const box = mesh.getBoundingInfo().boundingBox;
+        const clampedX = Math.max(box.minimumWorld.x, Math.min(box.maximumWorld.x, point.x));
+        const clampedY = Math.max(box.minimumWorld.y, Math.min(box.maximumWorld.y, point.y));
+        const clampedZ = Math.max(box.minimumWorld.z, Math.min(box.maximumWorld.z, point.z));
+        const dist = Math.hypot(point.x - clampedX, point.y - clampedY, point.z - clampedZ);
+        if (dist < minDist) minDist = dist;
+    }
+    return Number.isFinite(minDist) ? minDist : null;
 }
 
 function getTestSoundButtonCursorGeometry(): {
@@ -1393,6 +1417,20 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
         });
         xrExperience = experience;
         handGripInteraction = new XRHandGripInteraction(experience);
+        handSwitchInteraction = new XRHandSwitchInteraction(
+            experience,
+            viewer,
+            toggleControlIds,
+            [{
+                key: "synth-test-sound",
+                shape: "switch",
+                getDistanceToPoint: getTestSoundButtonDistance,
+                getCursorGeometry: getTestSoundButtonCursorGeometry,
+                matchesRayPick: metadata => metadata?.synthTestSoundButton === true,
+                activate: toggleTestSound,
+            }],
+            resumeAudio,
+        );
         experience.baseExperience.onStateChangedObservable.add(state => {
             updateVRButton(state);
             if (state === WebXRState.IN_XR) {
@@ -1439,6 +1477,8 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
         if (!xrSupported) {
             handGripInteraction?.dispose();
             handGripInteraction = undefined;
+            handSwitchInteraction?.dispose();
+            handSwitchInteraction = undefined;
             experience.dispose();
             xrExperience = undefined;
             vrButton.disabled = false;
@@ -1456,6 +1496,8 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
         }
         handGripInteraction?.dispose();
         handGripInteraction = undefined;
+        handSwitchInteraction?.dispose();
+        handSwitchInteraction = undefined;
         xrExperience?.dispose();
         xrExperience = undefined;
         vrButton.disabled = false;

@@ -23,17 +23,25 @@ export interface HandGripEvaluation {
 }
 
 const MIN_PALM_LENGTH = 0.03;
-const ENGAGE_MAX_CURL_DOT = 0.15;
-const ENGAGE_MAX_TIP_TO_PALM_RATIO = 0.85;
-const HOLD_MAX_CURL_DOT = 0.25;
-const HOLD_MAX_TIP_TO_PALM_RATIO = 0.92;
-const HOLD_MAX_AVG_CURL_DOT = 0.20;
-const HOLD_MAX_AVG_TIP_TO_PALM_RATIO = 0.88;
+// Perfect closed fist thresholds: all 4 fingers folded past 90° and tucked tightly into the palm.
+const ENGAGE_MAX_CURL_DOT = -0.05;
+const ENGAGE_MAX_TIP_TO_PALM_RATIO = 0.72;
+const HOLD_MAX_CURL_DOT = 0.0;
+const HOLD_MAX_TIP_TO_PALM_RATIO = 0.75;
+const HOLD_MAX_AVG_CURL_DOT = -0.05;
+const HOLD_MAX_AVG_TIP_TO_PALM_RATIO = 0.72;
 
-export const OPENING_RELEASE_RATIO_DELTA = 0.04;
-export const OPENING_RELEASE_CURL_DELTA = 0.12;
-export const OPENING_FREEZE_RATIO_DELTA = 0.015;
-export const OPENING_FREEZE_CURL_DELTA = 0.04;
+// Ultra-tight frame-to-frame opening velocity thresholds
+export const OPENING_RELEASE_RATIO_DELTA = 0.012;
+export const OPENING_RELEASE_CURL_DELTA = 0.035;
+export const OPENING_FREEZE_RATIO_DELTA = 0.004;
+export const OPENING_FREEZE_CURL_DELTA = 0.015;
+
+// Ultra-tight cumulative opening thresholds relative to the tightest grip baseline
+export const BASELINE_RELEASE_RATIO_DELTA = 0.035;
+export const BASELINE_RELEASE_CURL_DELTA = 0.08;
+export const BASELINE_FREEZE_RATIO_DELTA = 0.015;
+export const BASELINE_FREEZE_CURL_DELTA = 0.035;
 
 function vecLength(a: Vec3Like, b: Vec3Like): number {
     return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -47,8 +55,9 @@ function normalizedDot(ax: number, ay: number, az: number, bx: number, by: numbe
 }
 
 /**
- * Evaluates whether a tracked hand is making a tight closed grip (fist) gesture rather than an
- * open hand, releasing hand, pointing gesture, or thumb-index pinch.
+ * Evaluates whether a tracked hand is in a perfect closed fist grip.
+ * Requires ALL 4 fingers (index, middle, ring, pinky) to stay tightly curled into the palm
+ * both to engage and to hold—if any finger starts opening, grip immediately stops.
  */
 export function evaluateHandGrip(sample: HandGripSample, wasGripping: boolean): HandGripEvaluation {
     const palmLength = vecLength(sample.middleProximal, sample.wrist);
@@ -58,7 +67,6 @@ export function evaluateHandGrip(sample: HandGripSample, wasGripping: boolean): 
 
     const maxCurlDot = wasGripping ? HOLD_MAX_CURL_DOT : ENGAGE_MAX_CURL_DOT;
     const maxTipToPalmRatio = wasGripping ? HOLD_MAX_TIP_TO_PALM_RATIO : ENGAGE_MAX_TIP_TO_PALM_RATIO;
-    const minCurledFingers = wasGripping ? 3 : 4;
 
     let curledFingers = 0;
     let validFingers = 0;
@@ -93,7 +101,7 @@ export function evaluateHandGrip(sample: HandGripSample, wasGripping: boolean): 
         || (avgCurlDot <= HOLD_MAX_AVG_CURL_DOT && avgTipToPalmRatio <= HOLD_MAX_AVG_TIP_TO_PALM_RATIO);
 
     return {
-        gripping: curledFingers >= minCurledFingers && avgWithinHold,
+        gripping: curledFingers === 4 && avgWithinHold,
         avgCurlDot,
         avgTipToPalmRatio,
     };
@@ -104,21 +112,37 @@ export function isHandGripping(sample: HandGripSample, wasGripping: boolean): bo
 }
 
 /**
- * Classifies whether an already-gripping hand is actively opening so the interaction can
- * freeze the pose on the first sign of loosening and release immediately as fingers open.
+ * Classifies whether an already-gripping hand is starting to open (either quickly frame-to-frame
+ * or gradually relative to its tightest grip baseline) so the synth freezes on the first sign
+ * of loosening and releases immediately.
  */
 export function classifyGripOpening(
     prevAvgCurlDot: number,
     prevAvgTipToPalmRatio: number,
     nextAvgCurlDot: number,
     nextAvgTipToPalmRatio: number,
+    baselineAvgCurlDot = prevAvgCurlDot,
+    baselineAvgTipToPalmRatio = prevAvgTipToPalmRatio,
 ): "steady" | "freeze" | "release" {
     const curlDelta = nextAvgCurlDot - prevAvgCurlDot;
     const ratioDelta = nextAvgTipToPalmRatio - prevAvgTipToPalmRatio;
-    if (ratioDelta > OPENING_RELEASE_RATIO_DELTA || curlDelta > OPENING_RELEASE_CURL_DELTA) {
+    const curlFromBaseline = nextAvgCurlDot - baselineAvgCurlDot;
+    const ratioFromBaseline = nextAvgTipToPalmRatio - baselineAvgTipToPalmRatio;
+
+    if (
+        ratioDelta > OPENING_RELEASE_RATIO_DELTA
+        || curlDelta > OPENING_RELEASE_CURL_DELTA
+        || ratioFromBaseline > BASELINE_RELEASE_RATIO_DELTA
+        || curlFromBaseline > BASELINE_RELEASE_CURL_DELTA
+    ) {
         return "release";
     }
-    if (ratioDelta > OPENING_FREEZE_RATIO_DELTA || curlDelta > OPENING_FREEZE_CURL_DELTA) {
+    if (
+        ratioDelta > OPENING_FREEZE_RATIO_DELTA
+        || curlDelta > OPENING_FREEZE_CURL_DELTA
+        || ratioFromBaseline > BASELINE_FREEZE_RATIO_DELTA
+        || curlFromBaseline > BASELINE_FREEZE_CURL_DELTA
+    ) {
         return "freeze";
     }
     return "steady";

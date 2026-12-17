@@ -38,6 +38,8 @@ const GRIP_SMOOTH_ALPHA = 0.5;
 interface PreviousGripMetrics {
     avgCurlDot: number;
     avgTipToPalmRatio: number;
+    baselineCurlDot: number;
+    baselineTipToPalmRatio: number;
 }
 
 /**
@@ -129,11 +131,15 @@ export class XRHandGripInteraction {
         const prevPose = this.smoothedPoses.get(controllerId);
 
         if (wasGripping && prevMetrics) {
+            const baselineCurlDot = Math.min(prevMetrics.baselineCurlDot, evaluation.avgCurlDot);
+            const baselineTipToPalmRatio = Math.min(prevMetrics.baselineTipToPalmRatio, evaluation.avgTipToPalmRatio);
             const openingState = classifyGripOpening(
                 prevMetrics.avgCurlDot,
                 prevMetrics.avgTipToPalmRatio,
                 evaluation.avgCurlDot,
                 evaluation.avgTipToPalmRatio,
+                baselineCurlDot,
+                baselineTipToPalmRatio,
             );
             if (openingState === "release") {
                 this.clearHandState(controllerId);
@@ -142,6 +148,8 @@ export class XRHandGripInteraction {
             this.prevMetrics.set(controllerId, {
                 avgCurlDot: evaluation.avgCurlDot,
                 avgTipToPalmRatio: evaluation.avgTipToPalmRatio,
+                baselineCurlDot,
+                baselineTipToPalmRatio,
             });
             if (openingState === "freeze" && prevPose) {
                 return { position: prevPose.position.clone(), yaw: prevPose.yaw };
@@ -150,6 +158,8 @@ export class XRHandGripInteraction {
             this.prevMetrics.set(controllerId, {
                 avgCurlDot: evaluation.avgCurlDot,
                 avgTipToPalmRatio: evaluation.avgTipToPalmRatio,
+                baselineCurlDot: evaluation.avgCurlDot,
+                baselineTipToPalmRatio: evaluation.avgTipToPalmRatio,
             });
             if (!wasGripping) {
                 const count = (this.gripConfirmCounts.get(controllerId) ?? 0) + 1;
