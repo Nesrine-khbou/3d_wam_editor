@@ -27,6 +27,20 @@ function distancePointToSegment(point: Vector3, segStart: Vector3, segEnd: Vecto
     return Vector3.Distance(point, segStart.add(seg.scale(s)));
 }
 
+function distancePointToTarget(point: Vector3, target: RotaryKnobTarget): number {
+    if (target.kind === "display" && target.right && target.up && target.width && target.height) {
+        const rel = point.subtract(target.center);
+        const dx = Math.max(0, Math.abs(Vector3.Dot(rel, target.right)) - target.width / 2);
+        const dy = Math.max(0, Math.abs(Vector3.Dot(rel, target.up)) - target.height / 2);
+        const dz = Math.abs(Vector3.Dot(rel, target.normal));
+        return Math.hypot(dx, dy, dz);
+    }
+    if (target.trackStart && target.trackEnd) {
+        return distancePointToSegment(point, target.trackStart, target.trackEnd);
+    }
+    return Vector3.Distance(point, target.center);
+}
+
 /**
  * Hand-tracked slider interaction (Pitch, Mod, etc.) using the existing default WebXR hands:
  *  - Magnetically snaps to the closest slider track (both direct reach and smooth far pointing
@@ -90,7 +104,10 @@ export class XRHandSliderInteraction {
         const thumbTip = this.readJointPosition(hand, WebXRHandJoint.THUMB_TIP);
         if (!indexTip || !thumbTip) return null;
 
-        const sliders = this.viewer.getSliderTargets();
+        const sliders = [
+            ...this.viewer.getSliderTargets(),
+            ...this.viewer.getValueDisplayTargets(),
+        ];
         if (sliders.length === 0) return null;
 
         const currentNodeId = tracker?.getActiveNodeId() ?? this.snappedNodeIds.get(controllerId) ?? null;
@@ -117,7 +134,10 @@ export class XRHandSliderInteraction {
         }
 
         const now = performance.now();
-        const sliders = this.viewer.getSliderTargets();
+        const sliders = [
+            ...this.viewer.getSliderTargets(),
+            ...this.viewer.getValueDisplayTargets(),
+        ];
         const seenCursors = new Set<string>();
 
         for (const [controllerId, hand] of this.hands) {
@@ -169,7 +189,8 @@ export class XRHandSliderInteraction {
                 ? sliders.find(s => s.nodeId === currentNodeId) ?? hoveredTarget
                 : hoveredTarget;
 
-            if (!activeTarget || !activeTarget.travel) {
+            const isDisplay = activeTarget?.kind === "display" && Boolean(activeTarget.right && activeTarget.up);
+            if (!activeTarget || (!isDisplay && !activeTarget.travel)) {
                 this.clearHand(controllerId);
                 continue;
             }
@@ -183,7 +204,9 @@ export class XRHandSliderInteraction {
                 currentValue: currentVal,
                 pinching,
                 handPosition: pinchCenter,
-                travelVector: activeTarget.travel,
+                travelVector: isDisplay ? undefined : activeTarget.travel,
+                rightVector: isDisplay ? activeTarget.right : undefined,
+                upVector: isDisplay ? activeTarget.up : undefined,
             });
 
             if (!result.activeNodeId) {
@@ -209,7 +232,7 @@ export class XRHandSliderInteraction {
                     width: geometry.width,
                     height: geometry.height,
                     radius: displayTarget.radius,
-                    shape: "slider",
+                    shape: displayTarget.kind === "display" ? "display" : "slider",
                     snapped: true,
                     locked: result.locked,
                 });
@@ -324,9 +347,7 @@ export class XRHandSliderInteraction {
     ): { target: RotaryKnobTarget; dist: number } | null {
         let best: { target: RotaryKnobTarget; dist: number } | null = null;
         for (const slider of sliders) {
-            const dist = slider.trackStart && slider.trackEnd
-                ? distancePointToSegment(point, slider.trackStart, slider.trackEnd)
-                : Vector3.Distance(point, slider.center);
+            const dist = distancePointToTarget(point, slider);
             const maxDist = DIRECT_REACH_RADIUS + (slider.nodeId === currentNodeId ? 0.02 : 0);
             if (dist > maxDist) continue;
             if (!best || dist < best.dist) {
@@ -351,9 +372,7 @@ export class XRHandSliderInteraction {
             const t = Vector3.Dot(slider.center.subtract(ray.origin), slider.normal) / denom;
             if (t <= 0.02) continue;
             const hitPoint = ray.origin.add(rayDir.scale(t));
-            const dist = slider.trackStart && slider.trackEnd
-                ? distancePointToSegment(hitPoint, slider.trackStart, slider.trackEnd)
-                : Vector3.Distance(hitPoint, slider.center);
+            const dist = distancePointToTarget(hitPoint, slider);
 
             if (slider.nodeId === currentNodeId && dist <= MAGNETIC_STICKY_RADIUS) {
                 currentCandidate = { target: slider, dist };

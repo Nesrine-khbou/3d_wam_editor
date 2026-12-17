@@ -5,7 +5,9 @@ export interface SliderMoveFrame {
     currentValue: number;
     pinching: boolean;
     handPosition: Vec3Like;
-    travelVector: Vec3Like;
+    travelVector?: Vec3Like;
+    rightVector?: Vec3Like;
+    upVector?: Vec3Like;
 }
 
 export interface SliderMoveResult {
@@ -20,14 +22,15 @@ export const SLIDER_PINCH_HOLD_RATIO = 0.44;
 const PINCH_CONFIRM_FRAMES = 3;
 const MOVE_DEADZONE_METERS = 0.0004;
 const SLIDER_HAND_GAIN = 1.5;
+const DISPLAY_SWEEP_METERS = 0.25;
 
 function cloneVec3(v: Vec3Like): Vec3Like {
     return { x: v.x, y: v.y, z: v.z };
 }
 
 /**
- * Evaluates whether index and thumb fingertips are pinched together to hold a slider,
- * with hysteresis so slight finger movement while sliding up/down doesn't drop the hold.
+ * Evaluates whether index and thumb fingertips are pinched together to hold a slider or
+ * value display (e.g. Voices screen), with hysteresis so slight finger movement doesn't drop hold.
  */
 export function isPinchingForSlider(thumbIndexRatio: number, wasPinching: boolean): boolean {
     if (!Number.isFinite(thumbIndexRatio) || thumbIndexRatio < 0) return false;
@@ -35,8 +38,8 @@ export function isPinchingForSlider(thumbIndexRatio: number, wasPinching: boolea
 }
 
 /**
- * Pure state machine for holding a magnetically snapped slider by pinching index + thumb
- * and moving your hand up/down along the slider's travel axis.
+ * Pure state machine for holding a magnetically snapped slider (up/down) or value display
+ * (up/down or left/right) by pinching index + thumb and moving your hand.
  */
 export class HandSliderTracker {
     private activeNodeId: string | null = null;
@@ -44,10 +47,20 @@ export class HandSliderTracker {
     private lockedValue = 0;
     private pinchFrames = 0;
     private lockedTravel: Vec3Like | null = null;
+    private lockedRight: Vec3Like | null = null;
+    private lockedUp: Vec3Like | null = null;
     private prevHandPosition: Vec3Like | null = null;
 
     update(frame: SliderMoveFrame): SliderMoveResult {
-        const { targetNodeId, currentValue, pinching, handPosition, travelVector } = frame;
+        const {
+            targetNodeId,
+            currentValue,
+            pinching,
+            handPosition,
+            travelVector,
+            rightVector,
+            upVector,
+        } = frame;
 
         if (!this.locked) {
             if (targetNodeId === null) {
@@ -64,7 +77,9 @@ export class HandSliderTracker {
                 if (this.pinchFrames >= PINCH_CONFIRM_FRAMES) {
                     this.locked = true;
                     this.lockedValue = currentValue;
-                    this.lockedTravel = cloneVec3(travelVector);
+                    this.lockedTravel = travelVector ? cloneVec3(travelVector) : null;
+                    this.lockedRight = rightVector ? cloneVec3(rightVector) : null;
+                    this.lockedUp = upVector ? cloneVec3(upVector) : null;
                     this.prevHandPosition = cloneVec3(handPosition);
                     return { activeNodeId: this.activeNodeId, locked: true, nextValue: null };
                 }
@@ -80,6 +95,8 @@ export class HandSliderTracker {
             this.locked = false;
             this.pinchFrames = 0;
             this.lockedTravel = null;
+            this.lockedRight = null;
+            this.lockedUp = null;
             this.prevHandPosition = cloneVec3(handPosition);
             if (targetNodeId === null) {
                 this.reset();
@@ -89,25 +106,49 @@ export class HandSliderTracker {
             return { activeNodeId: this.activeNodeId, locked: false, nextValue: null };
         }
 
-        // Locked & sliding: project hand displacement onto the slider's travel axis
-        const travel = this.lockedTravel ?? travelVector;
-        const travelLen = Math.hypot(travel.x, travel.y, travel.z);
-        if (this.prevHandPosition && travelLen > 1e-5) {
-            const dx = handPosition.x - this.prevHandPosition.x;
-            const dy = handPosition.y - this.prevHandPosition.y;
-            const dz = handPosition.z - this.prevHandPosition.z;
-            const moved = (dx * travel.x + dy * travel.y + dz * travel.z) / travelLen;
+        if (!this.prevHandPosition) {
             this.prevHandPosition = cloneVec3(handPosition);
+            return { activeNodeId: this.activeNodeId, locked: true, nextValue: null };
+        }
+
+        const dx = handPosition.x - this.prevHandPosition.x;
+        const dy = handPosition.y - this.prevHandPosition.y;
+        const dz = handPosition.z - this.prevHandPosition.z;
+        this.prevHandPosition = cloneVec3(handPosition);
+
+        // Mode A: 2D value display (left/right or up/down)
+        const right = this.lockedRight ?? rightVector ?? null;
+        const up = this.lockedUp ?? upVector ?? null;
+        if (right && up) {
+            const movedX = dx * right.x + dy * right.y + dz * right.z;
+            const movedY = dx * up.x + dy * up.y + dz * up.z;
+            const moved = Math.abs(movedX) >= Math.abs(movedY) ? movedX : movedY;
             if (Math.abs(moved) > MOVE_DEADZONE_METERS) {
-                this.lockedValue = Math.max(0, Math.min(1, this.lockedValue + (moved / travelLen) * SLIDER_HAND_GAIN));
+                this.lockedValue = Math.max(0, Math.min(1, this.lockedValue + moved / DISPLAY_SWEEP_METERS));
                 return {
                     activeNodeId: this.activeNodeId,
                     locked: true,
                     nextValue: this.lockedValue,
                 };
             }
-        } else {
-            this.prevHandPosition = cloneVec3(handPosition);
+            return { activeNodeId: this.activeNodeId, locked: true, nextValue: null };
+        }
+
+        // Mode B: 1D slider (up/down along travel axis)
+        const travel = this.lockedTravel ?? travelVector ?? null;
+        if (travel) {
+            const travelLen = Math.hypot(travel.x, travel.y, travel.z);
+            if (travelLen > 1e-5) {
+                const moved = (dx * travel.x + dy * travel.y + dz * travel.z) / travelLen;
+                if (Math.abs(moved) > MOVE_DEADZONE_METERS) {
+                    this.lockedValue = Math.max(0, Math.min(1, this.lockedValue + (moved / travelLen) * SLIDER_HAND_GAIN));
+                    return {
+                        activeNodeId: this.activeNodeId,
+                        locked: true,
+                        nextValue: this.lockedValue,
+                    };
+                }
+            }
         }
 
         return {
@@ -131,6 +172,8 @@ export class HandSliderTracker {
         this.lockedValue = 0;
         this.pinchFrames = 0;
         this.lockedTravel = null;
+        this.lockedRight = null;
+        this.lockedUp = null;
         this.prevHandPosition = null;
     }
 }
