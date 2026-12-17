@@ -542,19 +542,6 @@ function updateXRGrab(): void {
             twoHandGrab = createTwoHandGrab(first, second);
         }
         grabTarget = calculateTwoHandTarget(first, second, twoHandGrab);
-    } else if (activeControllerIds.length === 1) {
-        const pose = posesById.get(activeControllerIds[0]);
-        if (!pose) return;
-        if (twoHandGrab) {
-            const controller = controllers.find(c => c.uniqueId === pose.controllerId);
-            const hitPoint = pose.isHand
-                ? getSynthNearPoint(pose.position, 0.3) ?? getPlacementCenter()
-                : (controller ? getFrameHitPoint(controller) : undefined) ?? pose.position.clone();
-            activeGrabs.set(pose.controllerId, createControllerGrab(pose, hitPoint));
-            twoHandGrab = undefined;
-        }
-        const grab = activeGrabs.get(pose.controllerId);
-        if (grab) grabTarget = calculateSingleHandTarget(pose, grab);
     } else {
         twoHandGrab = undefined;
         grabTarget = undefined;
@@ -577,7 +564,7 @@ function updateXRControls(): void {
         return;
     }
 
-    handSwitchInteraction?.update(new Set(activeGrabs.keys()));
+    handSwitchInteraction?.update(twoHandGrab ? new Set(twoHandGrab.controllerIds) : undefined);
     const wandControllers = experience.input.controllers.filter(controller =>
         !handGripInteraction?.isHandController(controller.uniqueId)
         && !controller.inputSource.hand,
@@ -734,25 +721,6 @@ function createControllerGrab(pose: GrabPose, hitPoint: Vector3): ControllerGrab
         rootToHit: hitPoint.subtract(placementPosition),
         startRotation: placementRotation.clone(),
         startScale: placementScale,
-    };
-}
-
-function calculateSingleHandTarget(
-    pose: GrabPose,
-    grab: ControllerGrab,
-): PlacementTarget {
-    const rotationDelta = Quaternion.RotationYawPitchRoll(
-        normalizedAngle(pose.yaw - grab.startHandYaw),
-        0,
-        0,
-    );
-    const position = pose.position
-        .add(grab.handToHit.rotateByQuaternionToRef(rotationDelta, Vector3.Zero()))
-        .subtract(grab.rootToHit.rotateByQuaternionToRef(rotationDelta, Vector3.Zero()));
-    return {
-        position,
-        rotation: rotationDelta.multiply(grab.startRotation),
-        scale: grab.startScale,
     };
 }
 
