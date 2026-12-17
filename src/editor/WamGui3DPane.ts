@@ -962,6 +962,72 @@ export class WamGui3DPane implements IContentRenderer{
         return this.measureCursorGeometry([mesh], axis(1, 0, 0), axis(0, 0, 1), axis(0, 1, 0), eye, 1.08)
     }
 
+    /**
+     * Finds the keyboard key hovered or pressed by a world-space fingertip position.
+     * Uses unpressed key heights and hysteresis so pressing a key never causes release chatter,
+     * and prioritizes black keys over white keys underneath.
+     */
+    findKeyboardKeyAtPoint(
+        worldPoint: Vector3,
+        previouslyPressedNote: number | null = null,
+    ): { note: number; mesh: AbstractMesh; pressed: boolean } | null {
+        const blackPitchClasses = new Set([1, 3, 6, 8, 10])
+        let best: {
+            note: number
+            mesh: AbstractMesh
+            pressed: boolean
+            isBlack: boolean
+            dx: number
+        } | null = null
+        for (const [note, mesh] of this.keyboardMeshes) {
+            if (!mesh.isEnabled()) continue
+            const world = mesh.computeWorldMatrix(true)
+            const box = mesh.getBoundingInfo().boundingBox
+            const center = box.centerWorld
+            const xAxis = Vector3.TransformNormal(new Vector3(1, 0, 0), world)
+            const yAxis = Vector3.TransformNormal(new Vector3(0, 1, 0), world)
+            const zAxis = Vector3.TransformNormal(new Vector3(0, 0, 1), world)
+            const scaleX = xAxis.length()
+            const scaleY = yAxis.length()
+            const scaleZ = zAxis.length()
+            if (scaleX < 1e-6 || scaleY < 1e-6 || scaleZ < 1e-6) continue
+            xAxis.scaleInPlace(1 / scaleX)
+            yAxis.scaleInPlace(1 / scaleY)
+            zAxis.scaleInPlace(1 / scaleZ)
+
+            const halfX = box.extendSize.x * scaleX
+            const unpressedScaleY = this.keyboardNoteSources.has(note) ? scaleY / 0.62 : scaleY
+            const halfY = box.extendSize.y * unpressedScaleY
+            const halfZ = box.extendSize.z * scaleZ
+
+            const rel = worldPoint.subtract(center)
+            const dx = Vector3.Dot(rel, xAxis)
+            const dy = Vector3.Dot(rel, yAxis)
+            const dz = Vector3.Dot(rel, zAxis)
+
+            const isBlack = blackPitchClasses.has(((note % 12) + 12) % 12)
+            const maxDx = isBlack ? halfX * 0.96 : halfX * 0.90
+            if (Math.abs(dx) > maxDx || Math.abs(dz) > halfZ) continue
+            const isSamePressed = note === previouslyPressedNote
+            const pressTop = halfY + (isSamePressed ? 0.007 : 0.002)
+            const pressBottom = -halfY - 0.02
+            const hoverTop = halfY + 0.032
+            if (dy < pressBottom || dy > hoverTop) continue
+
+            const pressed = dy <= pressTop
+            const absDx = Math.abs(dx)
+            if (
+                !best
+                || (pressed !== best.pressed && pressed)
+                || (pressed === best.pressed && isBlack !== best.isBlack && isBlack)
+                || (pressed === best.pressed && isBlack === best.isBlack && absDx < best.dx)
+            ) {
+                best = { note, mesh, pressed, isBlack, dx: absDx }
+            }
+        }
+        return best ? { note: best.note, mesh: best.mesh, pressed: best.pressed } : null
+    }
+
     /** World-space cursor geometry around a single lamp/button mesh belonging to an interactive node. */
     getLampCursorGeometry(nodeId: string, mesh: AbstractMesh, eye: Vector3): CursorGeometry | null {
         const runtimeNode = this.sceneNodes.get(nodeId)
