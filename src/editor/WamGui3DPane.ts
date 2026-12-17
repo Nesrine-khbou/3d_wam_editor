@@ -1082,7 +1082,10 @@ export class WamGui3DPane implements IContentRenderer{
                 if (!mesh) continue
                 const geometry = this.getLampCursorGeometry(interactiveNodeId, mesh, eye)
                 if (!geometry) continue
-                const distance = Vector3.Distance(worldPoint, geometry.position)
+                const rowEnd = this.getLampRowEndPoint(interactiveNodeId, node.id, geometry.position)
+                const distance = rowEnd
+                    ? this.distancePointToSegment(worldPoint, geometry.position, rowEnd)
+                    : Vector3.Distance(worldPoint, geometry.position)
                 if (distance > hoverDistance) continue
                 const key = `${interactiveNodeId}:${node.interaction_value}`
                 const visualRadius = Math.max(geometry.width, geometry.height) / 2.9
@@ -1177,7 +1180,18 @@ export class WamGui3DPane implements IContentRenderer{
                 if (!mesh) continue
                 const geometry = this.getLampCursorGeometry(interactiveNodeId, mesh, ray.origin)
                 if (!geometry) continue
-                const distance = distanceToRay(geometry.position)
+                const rowEnd = this.getLampRowEndPoint(interactiveNodeId, node.id, geometry.position)
+                const denom = Vector3.Dot(rayDir, geometry.normal)
+                let distance: number | null = null
+                if (rowEnd && Math.abs(denom) >= 1e-4) {
+                    const t = Vector3.Dot(geometry.position.subtract(ray.origin), geometry.normal) / denom
+                    if (t > 0.02) {
+                        const hitPoint = ray.origin.add(rayDir.scale(t))
+                        distance = this.distancePointToSegment(hitPoint, geometry.position, rowEnd)
+                    }
+                } else {
+                    distance = distanceToRay(geometry.position)
+                }
                 if (distance === null || distance > stickyRadius) continue
                 candidates.push({
                     key: `${interactiveNodeId}:${node.interaction_value}`,
@@ -1206,10 +1220,15 @@ export class WamGui3DPane implements IContentRenderer{
 
         if (currentCandidate) {
             // Stay magnetically glued to the current switch unless a neighbor is clearly closer.
+            // Stacked lamps in the same selector (NEW AA / NEW / OLD) switch smoothly near midpoint.
+            const sameLampGroup = currentCandidate.shape === "lamp"
+                && bestSnap?.shape === "lamp"
+                && bestSnap.nodeId === currentCandidate.nodeId
+            const switchFactor = sameLampGroup ? 0.90 : 0.65
             if (
                 bestSnap
                 && bestSnap.key !== currentCandidate.key
-                && bestSnap.distance < currentCandidate.distance * 0.65
+                && bestSnap.distance < currentCandidate.distance * switchFactor
             ) {
                 return bestSnap
             }
@@ -1217,6 +1236,34 @@ export class WamGui3DPane implements IContentRenderer{
         }
 
         return bestSnap
+    }
+
+    private distancePointToSegment(point: Vector3, segStart: Vector3, segEnd: Vector3): number {
+        const seg = segEnd.subtract(segStart)
+        const lenSq = seg.lengthSquared()
+        if (lenSq < 1e-8) return Vector3.Distance(point, segStart)
+        const s = Math.max(0, Math.min(1, Vector3.Dot(point.subtract(segStart), seg) / lenSq))
+        return Vector3.Distance(point, segStart.add(seg.scale(s)))
+    }
+
+    /** Finds the center of the sibling label next to a filter lamp so pointing at the label also snaps to the lamp. */
+    private getLampRowEndPoint(interactiveNodeId: string, lampNodeId: string, lampWorldPos: Vector3): Vector3 | null {
+        const document = this.sceneDocument
+        if (!document) return null
+        const lampDoc = document.nodes.find(candidate => candidate.id === lampNodeId)
+        if (!lampDoc) return null
+        const lampY = lampDoc.transform.position[1]
+        for (const sibling of document.nodes) {
+            if (sibling.parent !== interactiveNodeId || sibling.id === lampNodeId || sibling.kind !== "visual") continue
+            if (Math.abs(sibling.transform.position[1] - lampY) > 0.005) continue
+            const runtimeNode = this.sceneNodes.get(sibling.id)
+            const mesh = runtimeNode?.getChildMeshes(false).find(child => child.isEnabled())
+            if (!mesh) continue
+            mesh.computeWorldMatrix(true)
+            const center = mesh.getBoundingInfo().boundingBox.centerWorld.clone()
+            if (Vector3.Distance(lampWorldPos, center) > 0.005) return center
+        }
+        return null
     }
 
     private measureCursorGeometry(
