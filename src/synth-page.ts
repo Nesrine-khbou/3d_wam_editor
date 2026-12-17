@@ -24,6 +24,7 @@ import type { WamSceneAdapter } from "./scene/WamSceneAdapter.ts";
 import { Pro54Example } from "./examples/pro54.ts";
 import { WamGui3DPane } from "./editor/WamGui3DPane.ts";
 import { XRRotaryKnobInteraction } from "./xr/XRRotaryKnobInteraction.ts";
+import { XRHandGripInteraction } from "./xr/XRHandGripInteraction.ts";
 import { SynthTestPlayer } from "./xr/SynthTestPlayer.ts";
 import type { WamGuiSceneDocument } from "./descriptor/WamGuiScene.ts";
 import type { WebXRDefaultExperience } from "@babylonjs/core/XR/webXRDefaultExperience";
@@ -141,6 +142,7 @@ let grabObserver: Observer<Scene> | undefined;
 let controlObserver: Observer<Scene> | undefined;
 let xrInitialPoseObserver: Observer<WebXRCamera> | undefined;
 let knobInteraction: XRRotaryKnobInteraction | undefined;
+let handGripInteraction: XRHandGripInteraction | undefined;
 
 const INITIAL_VR_SYNTH_DISTANCE = 1.15;
 const INITIAL_VR_SYNTH_HEIGHT_OFFSET = -0.22;
@@ -217,6 +219,8 @@ const disposeViewer = (): void => {
         xrExperience.baseExperience.onInitialXRPoseSetObservable.remove(xrInitialPoseObserver);
         xrInitialPoseObserver = undefined;
     }
+    handGripInteraction?.dispose();
+    handGripInteraction = undefined;
     xrExperience?.dispose();
     xrExperience = undefined;
     if (sceneView) {
@@ -429,6 +433,67 @@ function normalizedAngle(angle: number): number {
     return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
+interface GrabPose {
+    controllerId: string;
+    position: Vector3;
+    yaw: number;
+    isHand: boolean;
+}
+
+function getGrabPose(controller: WebXRInputSource): GrabPose | undefined {
+    const isHand = Boolean(
+        handGripInteraction?.isHandController(controller.uniqueId)
+        || controller.inputSource.hand,
+    );
+    if (isHand) {
+        const grip = handGripInteraction?.getHandGripPose(controller.uniqueId);
+        if (!grip) return undefined;
+        return {
+            controllerId: controller.uniqueId,
+            position: grip.position,
+            yaw: grip.yaw,
+            isHand: true,
+        };
+    }
+    if (!controller.grip || !controller.motionController?.getComponent("xr-standard-squeeze")?.pressed) {
+        return undefined;
+    }
+    return {
+        controllerId: controller.uniqueId,
+        position: controller.grip.getAbsolutePosition(),
+        yaw: controller.grip.absoluteRotationQuaternion.toEulerAngles().y,
+        isHand: false,
+    };
+}
+
+function getSynthNearPoint(point: Vector3, maxMargin = 0.3): Vector3 | undefined {
+    const viewer = sceneView;
+    if (!viewer) return undefined;
+    let bestPoint: Vector3 | undefined;
+    let bestDistSq = maxMargin * maxMargin;
+    for (const mesh of viewer.container.getChildMeshes(false)) {
+        if (!mesh.isEnabled()) continue;
+        const metadata = mesh.metadata;
+        if (typeof metadata?.synthPlacementAction === "string" || metadata?.synthTestSoundButton === true) {
+            continue;
+        }
+        mesh.computeWorldMatrix(true);
+        const box = mesh.getBoundingInfo().boundingBox;
+        const clampedX = Math.max(box.minimumWorld.x, Math.min(box.maximumWorld.x, point.x));
+        const clampedY = Math.max(box.minimumWorld.y, Math.min(box.maximumWorld.y, point.y));
+        const clampedZ = Math.max(box.minimumWorld.z, Math.min(box.maximumWorld.z, point.z));
+        const dx = point.x - clampedX;
+        const dy = point.y - clampedY;
+        const dz = point.z - clampedZ;
+        const distSq = dx * dx + dy * dy + dz * dz;
+        if (distSq <= bestDistSq) {
+            bestDistSq = distSq;
+            bestPoint = new Vector3(clampedX, clampedY, clampedZ);
+        }
+    }
+    return bestPoint;
+}
+
 function updateXRGrab(): void {
     const experience = xrExperience;
     const viewer = sceneView;
@@ -436,47 +501,56 @@ function updateXRGrab(): void {
         activeGrabs.clear();
         twoHandGrab = undefined;
         grabTarget = undefined;
+        handGripInteraction?.reset();
         return;
     }
 
     const controllers = experience.input.controllers;
-    const controllersById = new Map(controllers.map(controller => [controller.uniqueId, controller]));
-    const pressedControllers = controllers.filter(controller =>
-        Boolean(controller.grip && controller.motionController?.getComponent("xr-standard-squeeze")?.pressed),
-    );
-    const pressedIds = new Set(pressedControllers.map(controller => controller.uniqueId));
-    for (const controllerId of activeGrabs.keys()) {
-        if (!pressedIds.has(controllerId)) activeGrabs.delete(controllerId);
+    const posesById = new Map<string, GrabPose>();
+    for (const controller of controllers) {
+        const pose = getGrabPose(controller);
+        if (pose) posesById.set(controller.uniqueId, pose);
+    }
+    for (const controllerId of [...activeGrabs.keys()]) {
+        if (!posesById.has(controllerId)) activeGrabs.delete(controllerId);
     }
     for (const controller of controllers) {
-        if (!pressedIds.has(controller.uniqueId) || activeGrabs.has(controller.uniqueId)) continue;
-        const hitPoint = getFrameHitPoint(controller);
-        if (hitPoint) activeGrabs.set(controller.uniqueId, createControllerGrab(controller, hitPoint));
+        const pose = posesById.get(controller.uniqueId);
+        if (!pose || activeGrabs.has(controller.uniqueId)) continue;
+        const hitPoint = pose.isHand
+            ? getSynthNearPoint(pose.position, 0.3)
+                ?? getFrameHitPoint(controller)
+                ?? getPlacementCenter()
+            : getFrameHitPoint(controller);
+        if (hitPoint) activeGrabs.set(controller.uniqueId, createControllerGrab(pose, hitPoint));
     }
 
     const activeControllerIds = [...activeGrabs.keys()].slice(0, 2);
     if (activeControllerIds.length === 2) {
-        const first = controllersById.get(activeControllerIds[0]);
-        const second = controllersById.get(activeControllerIds[1]);
-        if (!first?.grip || !second?.grip) return;
+        const first = posesById.get(activeControllerIds[0]);
+        const second = posesById.get(activeControllerIds[1]);
+        if (!first || !second) return;
         if (
             !twoHandGrab
-            || twoHandGrab.controllerIds[0] !== first.uniqueId
-            || twoHandGrab.controllerIds[1] !== second.uniqueId
+            || twoHandGrab.controllerIds[0] !== first.controllerId
+            || twoHandGrab.controllerIds[1] !== second.controllerId
         ) {
             twoHandGrab = createTwoHandGrab(first, second);
         }
         grabTarget = calculateTwoHandTarget(first, second, twoHandGrab);
     } else if (activeControllerIds.length === 1) {
-        const controller = controllersById.get(activeControllerIds[0]);
-        if (!controller?.grip) return;
+        const pose = posesById.get(activeControllerIds[0]);
+        if (!pose) return;
         if (twoHandGrab) {
-            const hitPoint = getFrameHitPoint(controller) ?? controller.grip.getAbsolutePosition();
-            activeGrabs.set(controller.uniqueId, createControllerGrab(controller, hitPoint));
+            const controller = controllers.find(c => c.uniqueId === pose.controllerId);
+            const hitPoint = pose.isHand
+                ? getSynthNearPoint(pose.position, 0.3) ?? getPlacementCenter()
+                : (controller ? getFrameHitPoint(controller) : undefined) ?? pose.position.clone();
+            activeGrabs.set(pose.controllerId, createControllerGrab(pose, hitPoint));
             twoHandGrab = undefined;
         }
-        const grab = activeGrabs.get(controller.uniqueId);
-        if (grab) grabTarget = calculateSingleHandTarget(controller, grab);
+        const grab = activeGrabs.get(pose.controllerId);
+        if (grab) grabTarget = calculateSingleHandTarget(pose, grab);
     } else {
         twoHandGrab = undefined;
         grabTarget = undefined;
@@ -492,17 +566,22 @@ function updateXRControls(): void {
         viewer?.releaseControllerKeyboardNotes();
         viewer?.releaseControllerKnobClips();
         knobInteraction?.reset();
+        handGripInteraction?.reset();
         controllerRays.clear();
         controllerTriggerStates.clear();
         return;
     }
 
+    const wandControllers = experience.input.controllers.filter(controller =>
+        !handGripInteraction?.isHandController(controller.uniqueId)
+        && !controller.inputSource.hand,
+    );
     knobInteraction ??= new XRRotaryKnobInteraction(viewer);
     const knobInteraction_ = knobInteraction;
-    knobInteraction_.update(experience.input.controllers, viewer.engine.getDeltaTime() / 1000);
+    knobInteraction_.update(wandControllers, viewer.engine.getDeltaTime() / 1000);
     const activeControllerIds = new Set<string>();
     const activatedNodeIds = new Set<string>();
-    for (const controller of experience.input.controllers) {
+    for (const controller of wandControllers) {
         const controllerId = controller.uniqueId;
         activeControllerIds.add(controllerId);
         let ray = controllerRays.get(controllerId);
@@ -641,15 +720,11 @@ function getFrameHitPoint(controller: WebXRInputSource): Vector3 | undefined {
     return pick.pickedPoint.clone();
 }
 
-function createControllerGrab(controller: WebXRInputSource, hitPoint: Vector3): ControllerGrab {
-    const grip = controller.grip;
-    if (!grip) throw new Error("Cannot grab the synth without a controller grip pose");
-    const handPosition = grip.getAbsolutePosition();
-    const handRotation = grip.absoluteRotationQuaternion.toEulerAngles();
+function createControllerGrab(pose: GrabPose, hitPoint: Vector3): ControllerGrab {
     return {
-        controllerId: controller.uniqueId,
-        startHandYaw: handRotation.y,
-        handToHit: hitPoint.subtract(handPosition),
+        controllerId: pose.controllerId,
+        startHandYaw: pose.yaw,
+        handToHit: hitPoint.subtract(pose.position),
         rootToHit: hitPoint.subtract(placementPosition),
         startRotation: placementRotation.clone(),
         startScale: placementScale,
@@ -657,19 +732,15 @@ function createControllerGrab(controller: WebXRInputSource, hitPoint: Vector3): 
 }
 
 function calculateSingleHandTarget(
-    controller: WebXRInputSource,
+    pose: GrabPose,
     grab: ControllerGrab,
-): PlacementTarget | undefined {
-    const grip = controller.grip;
-    if (!grip) return undefined;
-    const handPosition = grip.getAbsolutePosition();
-    const handRotation = grip.absoluteRotationQuaternion.toEulerAngles();
+): PlacementTarget {
     const rotationDelta = Quaternion.RotationYawPitchRoll(
-        normalizedAngle(handRotation.y - grab.startHandYaw),
+        normalizedAngle(pose.yaw - grab.startHandYaw),
         0,
         0,
     );
-    const position = handPosition
+    const position = pose.position
         .add(grab.handToHit.rotateByQuaternionToRef(rotationDelta, Vector3.Zero()))
         .subtract(grab.rootToHit.rotateByQuaternionToRef(rotationDelta, Vector3.Zero()));
     return {
@@ -684,12 +755,12 @@ function getHandLineYaw(first: Vector3, second: Vector3): number {
     return Math.atan2(direction.x, direction.z);
 }
 
-function createTwoHandGrab(first: WebXRInputSource, second: WebXRInputSource): TwoHandGrab {
-    const firstPosition = first.grip!.getAbsolutePosition();
-    const secondPosition = second.grip!.getAbsolutePosition();
+function createTwoHandGrab(first: GrabPose, second: GrabPose): TwoHandGrab {
+    const firstPosition = first.position;
+    const secondPosition = second.position;
     const midpoint = firstPosition.add(secondPosition).scale(0.5);
     return {
-        controllerIds: [first.uniqueId, second.uniqueId],
+        controllerIds: [first.controllerId, second.controllerId],
         startMidpoint: midpoint,
         startDistance: Math.max(Vector3.Distance(firstPosition, secondPosition), 0.15),
         startLineYaw: getHandLineYaw(firstPosition, secondPosition),
@@ -700,12 +771,12 @@ function createTwoHandGrab(first: WebXRInputSource, second: WebXRInputSource): T
 }
 
 function calculateTwoHandTarget(
-    first: WebXRInputSource,
-    second: WebXRInputSource,
+    first: GrabPose,
+    second: GrabPose,
     grab: TwoHandGrab,
 ): PlacementTarget {
-    const firstPosition = first.grip!.getAbsolutePosition();
-    const secondPosition = second.grip!.getAbsolutePosition();
+    const firstPosition = first.position;
+    const secondPosition = second.position;
     const midpoint = firstPosition.add(secondPosition).scale(0.5);
     const distance = Vector3.Distance(firstPosition, secondPosition);
     const scale = Math.max(0.5, Math.min(2.5, grab.startScale * distance / grab.startDistance));
@@ -757,6 +828,7 @@ function disableXRGrab(): void {
     sceneView?.releaseControllerKnobClips();
     knobInteraction?.reset();
     knobInteraction = undefined;
+    handGripInteraction?.reset();
     controllerRays.clear();
     controllerTriggerStates.clear();
 }
@@ -1320,6 +1392,7 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
             },
         });
         xrExperience = experience;
+        handGripInteraction = new XRHandGripInteraction(experience);
         experience.baseExperience.onStateChangedObservable.add(state => {
             updateVRButton(state);
             if (state === WebXRState.IN_XR) {
@@ -1364,6 +1437,8 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
         });
         xrSupported = await experience.baseExperience.sessionManager.isSessionSupportedAsync("immersive-vr");
         if (!xrSupported) {
+            handGripInteraction?.dispose();
+            handGripInteraction = undefined;
             experience.dispose();
             xrExperience = undefined;
             vrButton.disabled = false;
@@ -1379,6 +1454,8 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
             xrExperience.baseExperience.onInitialXRPoseSetObservable.remove(xrInitialPoseObserver);
             xrInitialPoseObserver = undefined;
         }
+        handGripInteraction?.dispose();
+        handGripInteraction = undefined;
         xrExperience?.dispose();
         xrExperience = undefined;
         vrButton.disabled = false;
