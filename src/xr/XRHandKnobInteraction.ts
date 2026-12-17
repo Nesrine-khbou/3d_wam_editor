@@ -16,11 +16,11 @@ interface SmoothedRayState {
 
 const RAY_SMOOTH_ALPHA = 0.16;
 const ROLL_SMOOTH_ALPHA = 0.55;
-const MAGNETIC_MIN_SNAP_RADIUS = 0.042;
-const MAGNETIC_MIN_STICKY_RADIUS = 0.080;
-const MAGNETIC_RADIUS_SCALE = 1.85;
-const MAGNETIC_STICKY_SCALE = 3.0;
-const DIRECT_REACH_EXTRA = 0.050;
+const MAGNETIC_MIN_SNAP_RADIUS = 0.032;
+const MAGNETIC_MIN_STICKY_RADIUS = 0.055;
+const MAGNETIC_RADIUS_SCALE = 1.45;
+const MAGNETIC_STICKY_SCALE = 2.2;
+const DIRECT_REACH_EXTRA = 0.045;
 
 /**
  * Hand-tracked rotary knob interaction using the existing default WebXR hands:
@@ -74,6 +74,36 @@ export class XRHandKnobInteraction {
     /** Hands currently snapped onto or turning a rotary knob. */
     getEngagedControllerIds(): ReadonlySet<string> {
         return this.engagedControllerIds;
+    }
+
+    /**
+     * Returns the distance to the closest knob candidate for `controllerId` (and whether a knob
+     * is currently locked) so knobs and switches can arbitrate fairly by closest distance.
+     */
+    getCandidateInfo(controllerId: string): { distance: number; locked: boolean } | null {
+        if (!this.handTracking) return null;
+        const hand = this.hands.get(controllerId) ?? this.handTracking.getHandByControllerId(controllerId);
+        if (!hand) return null;
+        this.hands.set(controllerId, hand);
+
+        const tracker = this.trackers.get(controllerId);
+        if (tracker?.isLocked()) {
+            return { distance: 0, locked: true };
+        }
+
+        const indexTip = this.readJointPosition(hand, WebXRHandJoint.INDEX_FINGER_TIP);
+        const thumbTip = this.readJointPosition(hand, WebXRHandJoint.THUMB_TIP);
+        if (!indexTip || !thumbTip) return null;
+
+        const knobs = this.viewer.getRotaryKnobTargets();
+        const currentNodeId = tracker?.getActiveNodeId() ?? this.snappedNodeIds.get(controllerId) ?? null;
+        const gripCenter = indexTip.add(thumbTip).scale(0.5);
+        const direct = this.findDirectKnobWithDist(knobs, gripCenter, currentNodeId);
+        if (direct) return { distance: direct.dist, locked: false };
+
+        const ray = this.peekPointerRay(controllerId, hand);
+        const far = this.pickMagneticKnobWithDist(knobs, ray, currentNodeId);
+        return far ? { distance: far.dist, locked: false } : null;
     }
 
     update(excludedControllerIds?: ReadonlySet<string>): void {
@@ -326,21 +356,39 @@ export class XRHandKnobInteraction {
         return new Ray(existing.origin.clone(), existing.direction.clone());
     }
 
+    private peekPointerRay(controllerId: string, hand: WebXRHand): Ray {
+        const existing = this.smoothedRays.get(controllerId);
+        if (existing) {
+            return new Ray(existing.origin.clone(), existing.direction.clone());
+        }
+        const ray = new Ray(Vector3.Zero(), new Vector3(0, 0, 1));
+        hand.xrController.getWorldPointerRayToRef(ray);
+        return ray;
+    }
+
     private findDirectKnob(
         knobs: readonly RotaryKnobTarget[],
         gripPosition: Vector3,
         currentNodeId: string | null,
     ): RotaryKnobTarget | null {
+        return this.findDirectKnobWithDist(knobs, gripPosition, currentNodeId)?.target ?? null;
+    }
+
+    private findDirectKnobWithDist(
+        knobs: readonly RotaryKnobTarget[],
+        gripPosition: Vector3,
+        currentNodeId: string | null,
+    ): { target: RotaryKnobTarget; dist: number } | null {
         let best: { target: RotaryKnobTarget; dist: number } | null = null;
         for (const knob of knobs) {
             const dist = Vector3.Distance(gripPosition, knob.center);
-            const maxDist = knob.radius + DIRECT_REACH_EXTRA + (knob.nodeId === currentNodeId ? 0.025 : 0);
+            const maxDist = knob.radius + DIRECT_REACH_EXTRA + (knob.nodeId === currentNodeId ? 0.02 : 0);
             if (dist > maxDist) continue;
             if (!best || dist < best.dist) {
                 best = { target: knob, dist };
             }
         }
-        return best ? best.target : null;
+        return best;
     }
 
     private pickMagneticKnob(
@@ -348,6 +396,14 @@ export class XRHandKnobInteraction {
         ray: Ray,
         currentNodeId: string | null,
     ): RotaryKnobTarget | null {
+        return this.pickMagneticKnobWithDist(knobs, ray, currentNodeId)?.target ?? null;
+    }
+
+    private pickMagneticKnobWithDist(
+        knobs: readonly RotaryKnobTarget[],
+        ray: Ray,
+        currentNodeId: string | null,
+    ): { target: RotaryKnobTarget; dist: number } | null {
         const rayDir = ray.direction.clone().normalize();
         let currentCandidate: { target: RotaryKnobTarget; dist: number } | null = null;
         let bestSnap: { target: RotaryKnobTarget; dist: number } | null = null;
@@ -373,13 +429,13 @@ export class XRHandKnobInteraction {
             if (
                 bestSnap
                 && bestSnap.target.nodeId !== currentCandidate.target.nodeId
-                && bestSnap.dist < currentCandidate.dist * 0.65
+                && bestSnap.dist < currentCandidate.dist * 0.72
             ) {
-                return bestSnap.target;
+                return bestSnap;
             }
-            return currentCandidate.target;
+            return currentCandidate;
         }
-        return bestSnap ? bestSnap.target : null;
+        return bestSnap;
     }
 
     private readJointPosition(hand: WebXRHand, joint: WebXRHandJoint): Vector3 | null {

@@ -570,11 +570,30 @@ function updateXRControls(): void {
     }
 
     const grabbingHandIds = twoHandGrab ? new Set(twoHandGrab.controllerIds) : undefined;
-    handKnobInteraction?.update(grabbingHandIds);
+    const knobExcludedIds = new Set<string>(grabbingHandIds ?? []);
     const switchExcludedIds = new Set<string>(grabbingHandIds ?? []);
-    if (handKnobInteraction) {
-        for (const id of handKnobInteraction.getEngagedControllerIds()) switchExcludedIds.add(id);
+    for (const controller of experience.input.controllers) {
+        const id = controller.uniqueId;
+        if (grabbingHandIds?.has(id)) continue;
+        const knobInfo = handKnobInteraction?.getCandidateInfo(id) ?? null;
+        const switchInfo = handSwitchInteraction?.getCandidateInfo(id) ?? null;
+        if (knobInfo?.locked) {
+            switchExcludedIds.add(id);
+        } else if (switchInfo?.locked) {
+            knobExcludedIds.add(id);
+        } else if (knobInfo && switchInfo) {
+            if (switchInfo.distance <= knobInfo.distance) {
+                knobExcludedIds.add(id);
+            } else {
+                switchExcludedIds.add(id);
+            }
+        } else if (knobInfo) {
+            switchExcludedIds.add(id);
+        } else if (switchInfo) {
+            knobExcludedIds.add(id);
+        }
     }
+    handKnobInteraction?.update(knobExcludedIds.size > 0 ? knobExcludedIds : undefined);
     handSwitchInteraction?.update(switchExcludedIds.size > 0 ? switchExcludedIds : undefined);
     const wandControllers = experience.input.controllers.filter(controller =>
         !handGripInteraction?.isHandController(controller.uniqueId)

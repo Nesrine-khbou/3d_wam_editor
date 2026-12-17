@@ -44,8 +44,8 @@ const DIRECT_TOUCH_HOVER_DIST = 0.060;
 const DIRECT_TOUCH_CONFIRM_FRAMES = 2;
 const DIRECT_TOUCH_MIN_INDEX_CURL = 0.25;
 const RAY_SMOOTH_ALPHA = 0.16;
-const MAGNETIC_SNAP_RADIUS = 0.055;
-const MAGNETIC_STICKY_RADIUS = 0.095;
+const MAGNETIC_SNAP_RADIUS = 0.035;
+const MAGNETIC_STICKY_RADIUS = 0.058;
 
 const OTHER_FINGER_JOINTS: ReadonlyArray<{ proximal: WebXRHandJoint; tip: WebXRHandJoint }> = [
     { proximal: WebXRHandJoint.MIDDLE_FINGER_PHALANX_PROXIMAL, tip: WebXRHandJoint.MIDDLE_FINGER_TIP },
@@ -131,6 +131,40 @@ export class XRHandSwitchInteraction {
                 this.clearHand(controllerId);
             });
         }
+    }
+
+    /**
+     * Returns the distance to the closest switch/lamp candidate for `controllerId` (and whether a
+     * tap or direct touch is currently active) so switches and knobs arbitrate fairly by distance.
+     */
+    getCandidateInfo(controllerId: string): { distance: number; locked: boolean } | null {
+        if (!this.handTracking) return null;
+        const hand = this.hands.get(controllerId) ?? this.handTracking.getHandByControllerId(controllerId);
+        if (!hand) return null;
+        this.hands.set(controllerId, hand);
+
+        if (this.tapFrozen.has(controllerId) || this.directTouchedKeys.has(controllerId)) {
+            return { distance: 0, locked: true };
+        }
+
+        const wrist = this.readJointPosition(hand, WebXRHandJoint.WRIST);
+        const indexMetacarpal = this.readJointPosition(hand, WebXRHandJoint.INDEX_FINGER_METACARPAL);
+        const indexProximal = this.readJointPosition(hand, WebXRHandJoint.INDEX_FINGER_PHALANX_PROXIMAL);
+        const indexIntermediate = this.readJointPosition(hand, WebXRHandJoint.INDEX_FINGER_PHALANX_INTERMEDIATE);
+        const indexTip = this.readJointPosition(hand, WebXRHandJoint.INDEX_FINGER_TIP);
+        if (!wrist || !indexProximal || !indexTip) return null;
+
+        const eye = this.experience.baseExperience.camera.position;
+        const indexCurl = indexFingerCurlDot(wrist, indexMetacarpal, indexProximal, indexIntermediate, indexTip);
+        if (indexCurl !== null && indexCurl >= DIRECT_TOUCH_MIN_INDEX_CURL) {
+            const directHit = this.findDirectSwitchHit(indexTip, eye, this.directTouchedKeys.get(controllerId) ?? null);
+            if (directHit) return { distance: directHit.distance, locked: directHit.touched };
+        }
+
+        const ray = this.peekPointerRay(controllerId, hand);
+        const currentKey = this.latchedTargets.get(controllerId)?.key ?? null;
+        const farHit = this.pickFarSwitchTargetWithDist(ray, currentKey);
+        return farHit ? { distance: farHit.distance, locked: false } : null;
     }
 
     update(grabbingControllerIds?: ReadonlySet<string>): void {
@@ -357,6 +391,16 @@ export class XRHandSwitchInteraction {
         this.farDetectors.get(controllerId)?.reset();
     }
 
+    private peekPointerRay(controllerId: string, hand: WebXRHand): Ray {
+        const existing = this.smoothedRays.get(controllerId);
+        if (existing) {
+            return new Ray(existing.origin.clone(), existing.direction.clone());
+        }
+        const ray = new Ray(Vector3.Zero(), new Vector3(0, 0, 1));
+        hand.xrController.getWorldPointerRayToRef(ray);
+        return ray;
+    }
+
     private getSmoothedPointerRay(controllerId: string, hand: WebXRHand, freeze: boolean): Ray {
         let raw = this.rawRays.get(controllerId);
         if (!raw) {
@@ -445,6 +489,13 @@ export class XRHandSwitchInteraction {
     }
 
     private pickFarSwitchTarget(ray: Ray, currentKey: string | null): ResolvedSwitchTarget | null {
+        return this.pickFarSwitchTargetWithDist(ray, currentKey)?.target ?? null;
+    }
+
+    private pickFarSwitchTargetWithDist(
+        ray: Ray,
+        currentKey: string | null,
+    ): { target: ResolvedSwitchTarget; distance: number } | null {
         const rayDir = ray.direction.clone().normalize();
         const distanceToRay = (targetPos: Vector3): number | null => {
             const toTarget = targetPos.subtract(ray.origin);
@@ -497,7 +548,7 @@ export class XRHandSwitchInteraction {
             }
         }
 
-        return best ? best.target : null;
+        return best;
     }
 
     private readJointPosition(hand: WebXRHand, joint: WebXRHandJoint): Vector3 | null {
