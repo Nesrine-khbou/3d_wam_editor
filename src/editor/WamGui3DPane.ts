@@ -1409,6 +1409,7 @@ export class WamGui3DPane implements IContentRenderer{
                     ? mesh.metadata.sceneInteractiveNodeId as string
                     : null
                 if (!nodeId) return
+                if (isXRPointer) return
                 const runtimeNode = this.sceneNodes.get(nodeId)
                 const node = this.sceneDocument?.nodes.find(candidate => candidate.id === nodeId)
                 if (!runtimeNode || !node || node.kind !== "interactive") return
@@ -1474,7 +1475,7 @@ export class WamGui3DPane implements IContentRenderer{
                 this.canvas.title = binding
                     ? `${binding.label || node!.name} · ${binding.endpoint_id} · ${binding.mapping?.minimum ?? "?"}–${binding.mapping?.maximum ?? "?"}`
                     : ""
-            } else if (pointerInfo.type === PointerEventTypes.POINTERMOVE && this.activeInteractionNode) {
+            } else if (pointerInfo.type === PointerEventTypes.POINTERMOVE && this.activeInteractionNode && !isXRPointer) {
                 const runtimeNode = this.sceneNodes.get(this.activeInteractionNode)
                 const node = this.sceneDocument?.nodes.find(candidate => candidate.id === this.activeInteractionNode)
                 if (!runtimeNode || !node || node.kind !== "interactive") return

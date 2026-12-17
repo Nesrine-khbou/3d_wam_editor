@@ -25,6 +25,7 @@ import { Pro54Example } from "./examples/pro54.ts";
 import { WamGui3DPane } from "./editor/WamGui3DPane.ts";
 import { XRRotaryKnobInteraction } from "./xr/XRRotaryKnobInteraction.ts";
 import { XRHandGripInteraction } from "./xr/XRHandGripInteraction.ts";
+import { XRHandKnobInteraction } from "./xr/XRHandKnobInteraction.ts";
 import { XRHandSwitchInteraction } from "./xr/XRHandSwitchInteraction.ts";
 import { SynthTestPlayer } from "./xr/SynthTestPlayer.ts";
 import type { WamGuiSceneDocument } from "./descriptor/WamGuiScene.ts";
@@ -144,6 +145,7 @@ let controlObserver: Observer<Scene> | undefined;
 let xrInitialPoseObserver: Observer<WebXRCamera> | undefined;
 let knobInteraction: XRRotaryKnobInteraction | undefined;
 let handGripInteraction: XRHandGripInteraction | undefined;
+let handKnobInteraction: XRHandKnobInteraction | undefined;
 let handSwitchInteraction: XRHandSwitchInteraction | undefined;
 
 const INITIAL_VR_SYNTH_DISTANCE = 1.15;
@@ -223,6 +225,8 @@ const disposeViewer = (): void => {
     }
     handGripInteraction?.dispose();
     handGripInteraction = undefined;
+    handKnobInteraction?.dispose();
+    handKnobInteraction = undefined;
     handSwitchInteraction?.dispose();
     handSwitchInteraction = undefined;
     xrExperience?.dispose();
@@ -558,13 +562,20 @@ function updateXRControls(): void {
         viewer?.releaseControllerKnobClips();
         knobInteraction?.reset();
         handGripInteraction?.reset();
+        handKnobInteraction?.reset();
         handSwitchInteraction?.reset();
         controllerRays.clear();
         controllerTriggerStates.clear();
         return;
     }
 
-    handSwitchInteraction?.update(twoHandGrab ? new Set(twoHandGrab.controllerIds) : undefined);
+    const grabbingHandIds = twoHandGrab ? new Set(twoHandGrab.controllerIds) : undefined;
+    handKnobInteraction?.update(grabbingHandIds);
+    const switchExcludedIds = new Set<string>(grabbingHandIds ?? []);
+    if (handKnobInteraction) {
+        for (const id of handKnobInteraction.getEngagedControllerIds()) switchExcludedIds.add(id);
+    }
+    handSwitchInteraction?.update(switchExcludedIds.size > 0 ? switchExcludedIds : undefined);
     const wandControllers = experience.input.controllers.filter(controller =>
         !handGripInteraction?.isHandController(controller.uniqueId)
         && !controller.inputSource.hand,
@@ -803,6 +814,7 @@ function disableXRGrab(): void {
     knobInteraction?.reset();
     knobInteraction = undefined;
     handGripInteraction?.reset();
+    handKnobInteraction?.reset();
     handSwitchInteraction?.reset();
     controllerRays.clear();
     controllerTriggerStates.clear();
@@ -1385,6 +1397,7 @@ async function prepareVR(viewer: WamGui3DPane): Promise<void> {
         });
         xrExperience = experience;
         handGripInteraction = new XRHandGripInteraction(experience);
+        handKnobInteraction = new XRHandKnobInteraction(experience, viewer, resumeAudio);
         handSwitchInteraction = new XRHandSwitchInteraction(
             experience,
             viewer,
