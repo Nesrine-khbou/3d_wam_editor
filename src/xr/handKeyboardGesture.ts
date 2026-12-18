@@ -1,10 +1,11 @@
 import type { Vec3Like } from "./handGripGesture.ts";
 
-export interface DirectKeyHitSample {
+export interface DirectKeySample {
     note: number;
+    /** Signed height of fingertip relative to the key's vertical center along key +Y (up). */
     dy: number;
+    /** Unpressed half-height of the key. */
     halfY: number;
-    pressed: boolean;
 }
 
 export interface DirectKeyResult {
@@ -23,84 +24,84 @@ export interface KeyboardCollisionVolume {
     halfZ: number;
 }
 
-const DIRECT_PRESS_CONFIRM_FRAMES = 2;
+const PRESS_TOP_MARGIN = 0.004;    // Easy, responsive contact right at the key top face
+const RELEASE_TOP_MARGIN = 0.012;  // Clean upward lift hysteresis
+const ARM_ABOVE_MARGIN = 0.002;    // Must be clearly above the key top plane to arm
 const COLLISION_LATERAL_PAD = 0.015;
 const COLLISION_TOP_FINGER_RADIUS = 0.006;
 const COLLISION_BOTTOM_FINGER_RADIUS = 0.008;
 const COLLISION_MAX_PUSH = 0.16;
 
 /**
- * Enforces strict one-way top-down piano key pressing for a single fingertip:
- *  - A key can ONLY activate if the fingertip approached from ABOVE the key's top surface
- *    (`armedAbove === true`) and pressed downward onto it.
- *  - Approaching or touching from underneath sets `armedAbove = false` and NEVER activates
- *    or hovers a key until the fingertip moves back above the keyboard.
+ * Strict one-way top-down piano key tracker using continuous top-face crossing:
+ *  - Tracks whether the fingertip was physically ABOVE the keyboard top surface (`armedAbove`)
+ *    and its previous height (`prevDy`) across the entire key (front, center, and back).
+ *  - A key ONLY activates when `armedAbove` is true, the fingertip is descending (not moving up),
+ *    and crosses onto the upper face (`dy <= halfY + 4mm` and `dy >= 0`).
+ *  - Approaching or rising from underneath at ANY point along the key can never hover or trigger.
  */
-export class DirectKeyPressTracker {
-    private armedAbove = true;
+export class DirectTopDownKeyTracker {
+    private armedAbove = false;
+    private prevTipHeightAboveTop: number | null = null;
     private pressedNote: number | null = null;
-    private pendingNote: number | null = null;
-    private pendingFrames = 0;
 
-    update(hit: DirectKeyHitSample | null, handApproachedFromBelow: boolean): DirectKeyResult {
-        if (handApproachedFromBelow) {
+    update(
+        hit: DirectKeySample | null,
+        tipHeightAboveKeyTop: number,
+        handBelowKeyboard: boolean,
+    ): DirectKeyResult {
+        const prevHeight = this.prevTipHeightAboveTop;
+        const movingUpward = prevHeight !== null && (tipHeightAboveKeyTop - prevHeight) > 0.0025;
+        this.prevTipHeightAboveTop = tipHeightAboveKeyTop;
+
+        if (handBelowKeyboard) {
             this.armedAbove = false;
             this.pressedNote = null;
-            this.pendingNote = null;
-            this.pendingFrames = 0;
             return { pressedNote: null, hoveredNote: null };
         }
 
         if (!hit) {
             this.pressedNote = null;
-            this.pendingNote = null;
-            this.pendingFrames = 0;
-            this.armedAbove = true;
+            if (tipHeightAboveKeyTop > ARM_ABOVE_MARGIN) {
+                this.armedAbove = true;
+            } else if (tipHeightAboveKeyTop < -ARM_ABOVE_MARGIN) {
+                this.armedAbove = false;
+            }
             return { pressedNote: null, hoveredNote: null };
         }
 
-        // Currently holding this key: sustain until lifted above hysteresis threshold
+        // Currently sustaining a pressed key: hold until lifted above release margin
         if (this.pressedNote === hit.note) {
-            if (hit.pressed) {
+            if (hit.dy <= hit.halfY + RELEASE_TOP_MARGIN && hit.dy >= -hit.halfY * 0.6) {
                 return { pressedNote: hit.note, hoveredNote: hit.note };
             }
             this.pressedNote = null;
-            this.pendingNote = null;
-            this.pendingFrames = 0;
-            this.armedAbove = true;
-            return { pressedNote: null, hoveredNote: hit.note };
+            this.armedAbove = hit.dy > hit.halfY + ARM_ABOVE_MARGIN;
+            return {
+                pressedNote: null,
+                hoveredNote: this.armedAbove ? hit.note : null,
+            };
         }
 
-        // Above the key top surface -> arm top-down press and show hover
-        if (!hit.pressed && hit.dy > hit.halfY) {
+        // Clearly above the key top surface -> arm from above and show blue hover
+        if (hit.dy > hit.halfY + PRESS_TOP_MARGIN) {
             this.armedAbove = true;
             this.pressedNote = null;
-            this.pendingNote = null;
-            this.pendingFrames = 0;
             return { pressedNote: null, hoveredNote: hit.note };
         }
 
-        // Inside the press zone: ONLY allow activation if fingertip entered from ABOVE
-        if (hit.pressed && this.armedAbove) {
-            if (this.pendingNote === hit.note) {
-                this.pendingFrames += 1;
-            } else {
-                this.pendingNote = hit.note;
-                this.pendingFrames = 1;
-            }
-            if (this.pendingFrames >= DIRECT_PRESS_CONFIRM_FRAMES) {
-                this.pressedNote = hit.note;
-                this.pendingNote = null;
-                this.pendingFrames = 0;
-                return { pressedNote: hit.note, hoveredNote: hit.note };
-            }
-            return { pressedNote: null, hoveredNote: hit.note };
+        // Inside the top press zone: ONLY activate if armed from above, on upper half (dy >= 0),
+        // and not moving upward from underneath.
+        if (this.armedAbove && hit.dy >= 0 && !movingUpward) {
+            this.pressedNote = hit.note;
+            return { pressedNote: hit.note, hoveredNote: hit.note };
         }
 
-        // Entered press zone without approaching from above -> never trigger
+        // Below midline or approached from underneath -> disarm and never hover/trigger
+        if (hit.dy < 0) {
+            this.armedAbove = false;
+        }
         this.pressedNote = null;
-        this.pendingNote = null;
-        this.pendingFrames = 0;
         return { pressedNote: null, hoveredNote: null };
     }
 
@@ -109,16 +110,15 @@ export class DirectKeyPressTracker {
     }
 
     reset(): void {
-        this.armedAbove = true;
+        this.armedAbove = false;
+        this.prevTipHeightAboveTop = null;
         this.pressedNote = null;
-        this.pendingNote = null;
-        this.pendingFrames = 0;
     }
 }
 
 /**
  * Computes the world-space collision push-out vector that prevents a tracked hand from passing
- * through the keyboard keys from either above (stops on top of pressed keys) or underneath
+ * through the keyboard keys from either above (stops on top of depressed keys) or underneath
  * (stops against the keyboard underside).
  */
 export function computeHandKeyboardCollisionOffset(
@@ -140,14 +140,12 @@ export function computeHandKeyboardCollisionOffset(
 
         const dy = rx * volume.yAxis.x + ry * volume.yAxis.y + rz * volume.yAxis.z;
         if (!approachedFromBelow) {
-            // Approaching from above: push hand UP so joints cannot sink below pressed-key surface
             const topBarrier = volume.topY + COLLISION_TOP_FINGER_RADIUS;
             if (dy < topBarrier && dy > volume.bottomY - 0.12) {
                 const pen = topBarrier - dy;
                 if (pen > maxPush) maxPush = pen;
             }
         } else {
-            // Approaching from underneath: push hand DOWN so joints cannot poke through underside
             const bottomBarrier = volume.bottomY - COLLISION_BOTTOM_FINGER_RADIUS;
             if (dy > bottomBarrier && dy < volume.topY + 0.12) {
                 const pen = dy - bottomBarrier;
@@ -165,130 +163,109 @@ export function computeHandKeyboardCollisionOffset(
     };
 }
 
-export interface FarKeyFrame {
+export interface AirPianoFingerFrame {
     aimedNote: number | null;
-    indexCurlDot: number;
-    otherFingersAvgCurlDot: number;
-    thumbIndexRatio?: number;
+    /** Height of this fingertip relative to its own knuckle along keyboard +Y (meters). */
+    tipRelY: number;
+    isFullFist: boolean;
+    isPinching?: boolean;
     timestampMs: number;
 }
 
-export interface FarKeyResult {
+export interface AirPianoFingerResult {
     pressedNote: number | null;
     activeNote: number | null;
-    pressInProgress: boolean;
+    dipInProgress: boolean;
 }
 
-const POINT_STRAIGHT_MIN_CURL = 0.50;
-const POINT_STABLE_MS = 40;
-const PRESS_START_DROP = 0.08;
-const PRESS_DOWN_MAX_CURL = 0.48;
-const PRESS_MIN_TOTAL_DROP = 0.18;
-const RELEASE_UP_MIN_CURL = 0.54;
-const MAX_OTHER_FINGER_DROP = 0.34;
-const PINCH_EXCLUSION_RATIO = 0.28;
-const TARGET_LATCH_MS = 260;
+const DIP_START_METERS = 0.007;
+const DIP_PRESS_METERS = 0.015;
+const DIP_RELEASE_METERS = 0.007;
+const REST_HEIGHT_EMA = 0.10;
+const TARGET_LATCH_MS = 240;
 
 /**
- * Pure state machine for playing and sustaining a magnetically snapped keyboard key from afar
- * using a natural index-finger press-and-hold (not pinch, not fist):
- *  1. Point at a key with index finger extended (>= 0.50) to arm.
- *  2. Press index finger down (<= 0.48, drop >= 0.18) -> note plays and sustains while held.
- *  3. Lift index finger back up (>= 0.54) -> note releases immediately.
+ * Natural air-piano keystroke detector for a single finger at a distance:
+ *  - Tracks fingertip vertical height relative to its own knuckle (`tipRelY`), so moving your
+ *    whole hand up/down/left/right to aim never triggers false notes.
+ *  - Dipping a finger downward by >= 1.5 cm plays & sustains its magnetically snapped key;
+ *    lifting the finger back up releases the note immediately.
+ *  - Works independently on all 10 fingers for effortless polyphonic chords from a distance.
  */
-export class HandFarKeyDetector {
-    private straightSinceMs: number | null = null;
-    private armed = false;
-    private armedPeakCurl = -1;
-    private armedOtherFingers = 0;
+export class AirPianoFingerTracker {
+    private restRelY: number | null = null;
     private pressedNote: number | null = null;
     private latchedNote: number | null = null;
     private latchedUntilMs = 0;
 
-    update(frame: FarKeyFrame): FarKeyResult {
+    update(frame: AirPianoFingerFrame): AirPianoFingerResult {
         const {
             aimedNote,
-            indexCurlDot,
-            otherFingersAvgCurlDot,
-            thumbIndexRatio,
+            tipRelY,
+            isFullFist,
+            isPinching = false,
             timestampMs,
         } = frame;
 
-        const isPinching = typeof thumbIndexRatio === "number" && thumbIndexRatio < PINCH_EXCLUSION_RATIO;
+        if (this.restRelY === null) {
+            this.restRelY = tipRelY;
+        }
 
-        // While sustaining a pressed note, hold until the user lifts their index finger or closes into a fist/pinch
+        const dip = this.restRelY - tipRelY;
+
+        // Sustain held note until the finger lifts back up (or fist/pinch cancels)
         if (this.pressedNote !== null) {
-            const otherDrop = this.armedOtherFingers - otherFingersAvgCurlDot;
-            if (indexCurlDot >= RELEASE_UP_MIN_CURL || isPinching || otherDrop > MAX_OTHER_FINGER_DROP + 0.15) {
+            if (dip <= DIP_RELEASE_METERS || isFullFist || isPinching) {
                 this.pressedNote = null;
-                this.armed = false;
-                this.straightSinceMs = indexCurlDot >= POINT_STRAIGHT_MIN_CURL ? timestampMs : null;
+                if (tipRelY > this.restRelY) this.restRelY = tipRelY;
             } else {
                 return {
                     pressedNote: this.pressedNote,
                     activeNote: this.pressedNote,
-                    pressInProgress: true,
+                    dipInProgress: true,
                 };
             }
         }
 
         if (aimedNote !== null) {
             if (aimedNote !== this.latchedNote) {
-                this.straightSinceMs = null;
-                this.armed = false;
+                this.latchedNote = aimedNote;
             }
-            this.latchedNote = aimedNote;
             this.latchedUntilMs = timestampMs + TARGET_LATCH_MS;
         } else if (timestampMs > this.latchedUntilMs) {
             this.latchedNote = null;
-            this.straightSinceMs = null;
-            this.armed = false;
         }
 
         const activeNote = aimedNote ?? this.latchedNote;
-        let pressInProgress = false;
 
-        if (activeNote !== null && !isPinching) {
-            const dropFromPeak = this.armed ? this.armedPeakCurl - indexCurlDot : 0;
-            if (indexCurlDot >= POINT_STRAIGHT_MIN_CURL && dropFromPeak < PRESS_START_DROP) {
-                if (this.straightSinceMs === null) {
-                    this.straightSinceMs = timestampMs;
-                }
-                if (timestampMs - this.straightSinceMs >= POINT_STABLE_MS) {
-                    this.armed = true;
-                    this.armedPeakCurl = Math.max(this.armedPeakCurl, indexCurlDot);
-                    this.armedOtherFingers = otherFingersAvgCurlDot;
-                }
-            } else if (this.armed) {
-                const otherDrop = this.armedOtherFingers - otherFingersAvgCurlDot;
-                if (otherDrop > MAX_OTHER_FINGER_DROP) {
-                    this.armed = false;
-                    this.straightSinceMs = null;
-                } else {
-                    if (dropFromPeak >= PRESS_START_DROP) {
-                        pressInProgress = true;
-                    }
-                    if (indexCurlDot <= PRESS_DOWN_MAX_CURL && dropFromPeak >= PRESS_MIN_TOTAL_DROP) {
-                        this.pressedNote = activeNote;
-                        return {
-                            pressedNote: this.pressedNote,
-                            activeNote: this.pressedNote,
-                            pressInProgress: true,
-                        };
-                    }
-                }
-            } else {
-                this.straightSinceMs = null;
+        // Gently adapt resting height when finger is raised or hovering steadily
+        if (tipRelY > this.restRelY) {
+            this.restRelY += (tipRelY - this.restRelY) * 0.35;
+        } else if (dip < DIP_START_METERS) {
+            this.restRelY += (tipRelY - this.restRelY) * REST_HEIGHT_EMA;
+        }
+
+        if (activeNote !== null && !isFullFist && !isPinching) {
+            const updatedDip = this.restRelY - tipRelY;
+            if (updatedDip >= DIP_PRESS_METERS) {
+                this.pressedNote = activeNote;
+                return {
+                    pressedNote: this.pressedNote,
+                    activeNote: this.pressedNote,
+                    dipInProgress: true,
+                };
             }
-        } else if (isPinching) {
-            this.armed = false;
-            this.straightSinceMs = null;
+            return {
+                pressedNote: null,
+                activeNote,
+                dipInProgress: updatedDip >= DIP_START_METERS,
+            };
         }
 
         return {
             pressedNote: null,
             activeNote,
-            pressInProgress,
+            dipInProgress: false,
         };
     }
 
@@ -296,15 +273,8 @@ export class HandFarKeyDetector {
         return this.pressedNote !== null;
     }
 
-    getActiveNote(): number | null {
-        return this.pressedNote ?? this.latchedNote;
-    }
-
     reset(): void {
-        this.straightSinceMs = null;
-        this.armed = false;
-        this.armedPeakCurl = -1;
-        this.armedOtherFingers = 0;
+        this.restRelY = null;
         this.pressedNote = null;
         this.latchedNote = null;
         this.latchedUntilMs = 0;

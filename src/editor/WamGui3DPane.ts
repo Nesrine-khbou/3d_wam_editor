@@ -1011,15 +1011,18 @@ export class WamGui3DPane implements IContentRenderer{
 
             const isBlack = blackPitchClasses.has(((note % 12) + 12) % 12)
             const isSamePressed = note === previouslyPressedNote
+            // Full key width (no dead gaps between keys) with slight sticky margin when holding;
+            // exact closest lateral center (absDx) picks the right key when near a border.
             const maxDx = isBlack
-                ? halfX * (isSamePressed ? 1.05 : 0.92)
-                : halfX * (isSamePressed ? 0.96 : 0.84)
-            if (Math.abs(dx) > maxDx || Math.abs(dz) > halfZ) continue
+                ? halfX * (isSamePressed ? 1.10 : 1.02)
+                : halfX * (isSamePressed ? 1.08 : 1.02)
+            if (Math.abs(dx) > maxDx || Math.abs(dz) > halfZ * 1.04) continue
 
-            // Only consider the upper side / top press zone — never underside hits below the key.
-            const pressTop = halfY + (isSamePressed ? 0.009 : 0.002)
-            const minDy = -halfY * 0.45
-            const hoverTop = halfY + 0.035
+            // Cover from slightly below midline up to hover zone; DirectTopDownKeyTracker enforces
+            // strict one-way top-down crossing so underside hits never activate.
+            const pressTop = halfY + (isSamePressed ? 0.012 : 0.004)
+            const minDy = -halfY * 0.55
+            const hoverTop = halfY + 0.038
             if (dy < minDy || dy > hoverTop) continue
 
             const pressed = dy <= pressTop
@@ -1027,9 +1030,8 @@ export class WamGui3DPane implements IContentRenderer{
             const distance = Math.max(0, dy - halfY)
             if (
                 !best
-                || (pressed !== best.pressed && pressed)
-                || (pressed === best.pressed && isBlack !== best.isBlack && isBlack)
-                || (pressed === best.pressed && isBlack === best.isBlack && absDx < best.dx)
+                || (isBlack !== best.isBlack && isBlack && Math.abs(dx) <= halfX * 0.96 && dy >= -halfY * 0.1)
+                || (isBlack === best.isBlack && absDx < best.dx)
             ) {
                 best = { note, mesh, dy, halfY, pressed, isBlack, dx: absDx, distance }
             }
@@ -1219,6 +1221,104 @@ export class WamGui3DPane implements IContentRenderer{
         if (!winner) return null
 
         const geometry = this.getKeyCursorGeometry(winner.mesh, ray.origin)
+        if (!geometry) return null
+        return { note: winner.note, mesh: winner.mesh, geometry, distance: winner.dist }
+    }
+
+    /**
+     * Magnetically picks the closest keyboard key to a world-space point on/near the keyboard
+     * plane (used for multi-finger distance playing so each finger maps to its own key).
+     */
+    pickMagneticKeyboardKeyAtPoint(
+        worldPoint: Vector3,
+        eye: Vector3,
+        currentNote: number | null = null,
+        snapRadius = 0.024,
+        stickyRadius = 0.036,
+    ): { note: number; mesh: AbstractMesh; geometry: CursorGeometry; distance: number } | null {
+        const blackPitchClasses = new Set([1, 3, 6, 8, 10])
+        const candidates: Array<{
+            note: number
+            mesh: AbstractMesh
+            isBlack: boolean
+            dist: number
+            absDx: number
+        }> = []
+
+        for (const [note, mesh] of this.keyboardMeshes) {
+            if (!mesh.isEnabled()) continue
+            const world = mesh.computeWorldMatrix(true)
+            const box = mesh.getBoundingInfo().boundingBox
+            const center = box.centerWorld
+            const xAxis = Vector3.TransformNormal(new Vector3(1, 0, 0), world)
+            const yAxis = Vector3.TransformNormal(new Vector3(0, 1, 0), world)
+            const zAxis = Vector3.TransformNormal(new Vector3(0, 0, 1), world)
+            const scaleX = xAxis.length()
+            const scaleY = yAxis.length()
+            const scaleZ = zAxis.length()
+            if (scaleX < 1e-6 || scaleY < 1e-6 || scaleZ < 1e-6) continue
+            xAxis.scaleInPlace(1 / scaleX)
+            yAxis.scaleInPlace(1 / scaleY)
+            zAxis.scaleInPlace(1 / scaleZ)
+
+            const halfX = box.extendSize.x * scaleX
+            const unpressedScaleY = this.keyboardNoteSources.has(note) ? scaleY / 0.62 : scaleY
+            const halfY = box.extendSize.y * unpressedScaleY
+            const halfZ = box.extendSize.z * scaleZ
+            const topCenter = center.add(yAxis.scale(halfY))
+
+            const rel = worldPoint.subtract(topCenter)
+            const dx = Vector3.Dot(rel, xAxis)
+            const dz = Vector3.Dot(rel, zAxis)
+            const outX = Math.max(0, Math.abs(dx) - halfX)
+            const outZ = Math.max(0, Math.abs(dz) - halfZ)
+            const dist = Math.hypot(outX, outZ)
+            if (dist > stickyRadius) continue
+
+            candidates.push({
+                note,
+                mesh,
+                isBlack: blackPitchClasses.has(((note % 12) + 12) % 12),
+                dist,
+                absDx: Math.abs(dx),
+            })
+        }
+
+        if (candidates.length === 0) return null
+
+        const currentCandidate = currentNote !== null
+            ? candidates.find(candidate => candidate.note === currentNote) ?? null
+            : null
+
+        let bestSnap: (typeof candidates)[number] | null = null
+        for (const candidate of candidates) {
+            if (candidate.dist > snapRadius) continue
+            if (
+                !bestSnap
+                || (candidate.dist === 0 && bestSnap.dist > 0)
+                || (candidate.dist === 0 && bestSnap.dist === 0 && candidate.isBlack && !bestSnap.isBlack)
+                || (candidate.dist === 0 && bestSnap.dist === 0 && candidate.isBlack === bestSnap.isBlack && candidate.absDx < bestSnap.absDx)
+                || (candidate.dist > 0 && bestSnap.dist > 0 && candidate.dist < bestSnap.dist)
+            ) {
+                bestSnap = candidate
+            }
+        }
+
+        let winner: (typeof candidates)[number] | null = bestSnap
+        if (currentCandidate) {
+            const clearlyBetter = bestSnap
+                && bestSnap.note !== currentCandidate.note
+                && (
+                    (bestSnap.dist === 0 && currentCandidate.dist > 0)
+                    || (bestSnap.dist === 0 && currentCandidate.dist === 0 && bestSnap.isBlack && !currentCandidate.isBlack)
+                    || (bestSnap.dist === 0 && currentCandidate.dist === 0 && bestSnap.isBlack === currentCandidate.isBlack && bestSnap.absDx < currentCandidate.absDx * 0.85)
+                    || (bestSnap.dist > 0 && bestSnap.dist < currentCandidate.dist * 0.85)
+                )
+            winner = clearlyBetter ? bestSnap : currentCandidate
+        }
+        if (!winner) return null
+
+        const geometry = this.getKeyCursorGeometry(winner.mesh, eye)
         if (!geometry) return null
         return { note: winner.note, mesh: winner.mesh, geometry, distance: winner.dist }
     }

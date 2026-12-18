@@ -6,106 +6,69 @@ import { transformWithEsbuild } from "vite";
 const sourcePath = new URL("../src/xr/handKeyboardGesture.ts", import.meta.url);
 const source = await readFile(sourcePath, "utf8");
 const { code } = await transformWithEsbuild(source, sourcePath.pathname, { loader: "ts", format: "esm" });
-const { computeHandKeyboardCollisionOffset, DirectKeyPressTracker, HandFarKeyDetector } = await import(
+const { AirPianoFingerTracker, computeHandKeyboardCollisionOffset, DirectTopDownKeyTracker } = await import(
     `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
 );
 
-test("HandFarKeyDetector sustains note while index finger is pressed down and releases on lift", () => {
-    const detector = new HandFarKeyDetector();
+test("AirPianoFingerTracker plays multi-finger chords via vertical finger dip and ignores whole-hand movement", () => {
+    const thumb = new AirPianoFingerTracker();
+    const middle = new AirPianoFingerTracker();
+    const pinky = new AirPianoFingerTracker();
 
-    // Point steadily at middle C (note 60)
-    let r = detector.update({
-        aimedNote: 60,
-        indexCurlDot: 0.85,
-        otherFingersAvgCurlDot: -0.1,
-        thumbIndexRatio: 0.80,
-        timestampMs: 100,
-    });
-    assert.equal(r.pressedNote, null);
+    // Hovering steadily over C-E-G (60, 64, 67) -> no notes triggered
+    assert.equal(thumb.update({ aimedNote: 60, tipRelY: 0.010, isFullFist: false, timestampMs: 100 }).pressedNote, null);
+    assert.equal(middle.update({ aimedNote: 64, tipRelY: 0.012, isFullFist: false, timestampMs: 100 }).pressedNote, null);
+    assert.equal(pinky.update({ aimedNote: 67, tipRelY: 0.010, isFullFist: false, timestampMs: 100 }).pressedNote, null);
 
-    r = detector.update({
-        aimedNote: 60,
-        indexCurlDot: 0.85,
-        otherFingersAvgCurlDot: -0.1,
-        thumbIndexRatio: 0.80,
-        timestampMs: 160,
-    });
-    assert.equal(r.pressedNote, null);
+    // Dip all 3 fingers downward by 2cm relative to knuckles -> 3-note chord plays simultaneously!
+    assert.equal(thumb.update({ aimedNote: 60, tipRelY: -0.010, isFullFist: false, timestampMs: 160 }).pressedNote, 60);
+    assert.equal(middle.update({ aimedNote: 64, tipRelY: -0.008, isFullFist: false, timestampMs: 160 }).pressedNote, 64);
+    assert.equal(pinky.update({ aimedNote: 67, tipRelY: -0.010, isFullFist: false, timestampMs: 160 }).pressedNote, 67);
 
-    // Press index finger down -> note 60 plays
-    r = detector.update({
-        aimedNote: 60,
-        indexCurlDot: 0.40,
-        otherFingersAvgCurlDot: -0.15,
-        thumbIndexRatio: 0.72,
-        timestampMs: 220,
-    });
-    assert.equal(r.pressedNote, 60);
-    assert.equal(r.pressInProgress, true);
-
-    // Even if ray drifts off note 60 while holding finger down -> note 60 stays sustained
-    r = detector.update({
-        aimedNote: 62,
-        indexCurlDot: 0.35,
-        otherFingersAvgCurlDot: -0.15,
-        thumbIndexRatio: 0.72,
-        timestampMs: 500,
-    });
-    assert.equal(r.pressedNote, 60);
-
-    // Lift index finger back up -> note releases immediately
-    r = detector.update({
-        aimedNote: 62,
-        indexCurlDot: 0.72,
-        otherFingersAvgCurlDot: -0.1,
-        thumbIndexRatio: 0.80,
-        timestampMs: 560,
-    });
-    assert.equal(r.pressedNote, null);
+    // Lift middle finger -> releases 64 while 60 and 67 stay sustained
+    assert.equal(thumb.update({ aimedNote: 60, tipRelY: -0.010, isFullFist: false, timestampMs: 240 }).pressedNote, 60);
+    assert.equal(middle.update({ aimedNote: 64, tipRelY: 0.010, isFullFist: false, timestampMs: 240 }).pressedNote, null);
+    assert.equal(pinky.update({ aimedNote: 67, tipRelY: -0.010, isFullFist: false, timestampMs: 240 }).pressedNote, 67);
 });
 
-test("HandFarKeyDetector ignores pinching and fist-closing", () => {
-    const detector = new HandFarKeyDetector();
-    detector.update({ aimedNote: 64, indexCurlDot: 0.85, otherFingersAvgCurlDot: 0.8, thumbIndexRatio: 0.85, timestampMs: 100 });
-    detector.update({ aimedNote: 64, indexCurlDot: 0.85, otherFingersAvgCurlDot: 0.8, thumbIndexRatio: 0.85, timestampMs: 180 });
+test("AirPianoFingerTracker ignores full closed fists and pinches", () => {
+    const tracker = new AirPianoFingerTracker();
+    tracker.update({ aimedNote: 64, tipRelY: 0.012, isFullFist: false, timestampMs: 100 });
 
-    // Pinch does not press key
-    let r = detector.update({ aimedNote: 64, indexCurlDot: 0.35, otherFingersAvgCurlDot: 0.8, thumbIndexRatio: 0.18, timestampMs: 240 });
-    assert.equal(r.pressedNote, null);
-
-    // Re-arm and slam all fingers into fist -> does not press key
-    detector.update({ aimedNote: 64, indexCurlDot: 0.85, otherFingersAvgCurlDot: 0.8, thumbIndexRatio: 0.85, timestampMs: 300 });
-    detector.update({ aimedNote: 64, indexCurlDot: 0.85, otherFingersAvgCurlDot: 0.8, thumbIndexRatio: 0.85, timestampMs: 380 });
-    r = detector.update({ aimedNote: 64, indexCurlDot: 0.15, otherFingersAvgCurlDot: 0.10, thumbIndexRatio: 0.60, timestampMs: 440 });
-    assert.equal(r.pressedNote, null);
+    assert.equal(tracker.update({ aimedNote: 64, tipRelY: -0.015, isFullFist: true, timestampMs: 160 }).pressedNote, null);
+    assert.equal(tracker.update({ aimedNote: 64, tipRelY: -0.015, isFullFist: false, isPinching: true, timestampMs: 200 }).pressedNote, null);
 });
 
-test("DirectKeyPressTracker triggers only when pressing from above, never from underneath", () => {
-    const tracker = new DirectKeyPressTracker();
+test("DirectTopDownKeyTracker strictly enforces top-down pressing across front, center, and back of keys", () => {
+    const tracker = new DirectTopDownKeyTracker();
 
-    // Hover above middle C (dy > halfY) -> arms from above
-    let r = tracker.update({ note: 60, dy: 0.020, halfY: 0.010, pressed: false }, false);
+    // Start underneath key -> NEVER arms
+    let r = tracker.update(null, -0.025, false);
+    assert.equal(r.pressedNote, null);
+
+    // Rise upward into underside / middle of key -> moving upward AND not armed -> NEVER triggers
+    r = tracker.update({ note: 60, dy: -0.003, halfY: 0.010 }, -0.013, false);
+    assert.equal(r.pressedNote, null);
+    assert.equal(r.hoveredNote, null);
+
+    r = tracker.update({ note: 60, dy: 0.005, halfY: 0.010 }, -0.005, false);
+    assert.equal(r.pressedNote, null);
+
+    // Move clearly above key top -> arms from above & shows blue hover
+    r = tracker.update({ note: 60, dy: 0.022, halfY: 0.010 }, 0.012, false);
     assert.equal(r.pressedNote, null);
     assert.equal(r.hoveredNote, 60);
 
-    // Descend onto key top for 2 confirm frames -> activates key 60
-    r = tracker.update({ note: 60, dy: 0.008, halfY: 0.010, pressed: true }, false);
-    assert.equal(r.pressedNote, null);
-    r = tracker.update({ note: 60, dy: 0.006, halfY: 0.010, pressed: true }, false);
+    // Press downward onto key top -> activates immediately on contact
+    r = tracker.update({ note: 60, dy: 0.012, halfY: 0.010 }, 0.002, false);
     assert.equal(r.pressedNote, 60);
 
-    // Lift finger above key -> releases cleanly
-    r = tracker.update({ note: 60, dy: 0.022, halfY: 0.010, pressed: false }, false);
-    assert.equal(r.pressedNote, null);
+    // Holds cleanly within release hysteresis
+    r = tracker.update({ note: 60, dy: 0.018, halfY: 0.010 }, 0.008, false);
+    assert.equal(r.pressedNote, 60);
 
-    // Approach from underneath -> NEVER activates or hovers even if rising into the key zone
-    r = tracker.update({ note: 60, dy: 0.005, halfY: 0.010, pressed: true }, true);
-    assert.equal(r.pressedNote, null);
-    assert.equal(r.hoveredNote, null);
-    // Even on the next frame if handSide flips before lifting above the key, armedAbove is false -> still does NOT trigger
-    r = tracker.update({ note: 60, dy: 0.005, halfY: 0.010, pressed: true }, false);
-    assert.equal(r.pressedNote, null);
-    r = tracker.update({ note: 60, dy: 0.005, halfY: 0.010, pressed: true }, false);
+    // Lift finger clear -> releases immediately
+    r = tracker.update({ note: 60, dy: 0.026, halfY: 0.010 }, 0.016, false);
     assert.equal(r.pressedNote, null);
 });
 
@@ -121,27 +84,12 @@ test("computeHandKeyboardCollisionOffset blocks hands from passing through keys 
         halfZ: 0.08,
     };
 
-    // Hand above keyboard pushing down below pressed-key surface -> pushed UP (+Y)
-    const pushUp = computeHandKeyboardCollisionOffset(
-        [{ x: 0, y: 0.785, z: 0 }],
-        volume,
-        false,
-    );
+    const pushUp = computeHandKeyboardCollisionOffset([{ x: 0, y: 0.785, z: 0 }], volume, false);
     assert.ok(pushUp.y > 0.02, `expected positive Y push-out, got ${pushUp.y}`);
 
-    // Hand underneath keyboard pushing up against bottom -> pushed DOWN (-Y)
-    const pushDown = computeHandKeyboardCollisionOffset(
-        [{ x: 0, y: 0.795, z: 0 }],
-        volume,
-        true,
-    );
+    const pushDown = computeHandKeyboardCollisionOffset([{ x: 0, y: 0.795, z: 0 }], volume, true);
     assert.ok(pushDown.y < -0.01, `expected negative Y push-out, got ${pushDown.y}`);
 
-    // Hand outside keyboard footprint -> no collision push
-    const noPush = computeHandKeyboardCollisionOffset(
-        [{ x: 0.80, y: 0.79, z: 0 }],
-        volume,
-        false,
-    );
+    const noPush = computeHandKeyboardCollisionOffset([{ x: 0.80, y: 0.79, z: 0 }], volume, false);
     assert.equal(noPush.y, 0);
 });
