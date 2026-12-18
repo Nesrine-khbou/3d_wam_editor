@@ -962,6 +962,267 @@ export class WamGui3DPane implements IContentRenderer{
         return this.measureCursorGeometry([mesh], axis(1, 0, 0), axis(0, 0, 1), axis(0, 1, 0), eye, 1.08)
     }
 
+    /**
+     * Precisely finds the keyboard key hovered or directly pressed by a world-space fingertip.
+     * Returns signed vertical height `dy` and unpressed `halfY` so the caller can enforce strict
+     * one-way top-down activation (never triggering from underneath).
+     */
+    findKeyboardKeyAtPoint(
+        worldPoint: Vector3,
+        previouslyPressedNote: number | null = null,
+    ): { note: number; mesh: AbstractMesh; dy: number; halfY: number; pressed: boolean; distance: number } | null {
+        const blackPitchClasses = new Set([1, 3, 6, 8, 10])
+        let best: {
+            note: number
+            mesh: AbstractMesh
+            dy: number
+            halfY: number
+            pressed: boolean
+            isBlack: boolean
+            dx: number
+            distance: number
+        } | null = null
+
+        for (const [note, mesh] of this.keyboardMeshes) {
+            if (!mesh.isEnabled()) continue
+            const world = mesh.computeWorldMatrix(true)
+            const box = mesh.getBoundingInfo().boundingBox
+            const center = box.centerWorld
+            const xAxis = Vector3.TransformNormal(new Vector3(1, 0, 0), world)
+            const yAxis = Vector3.TransformNormal(new Vector3(0, 1, 0), world)
+            const zAxis = Vector3.TransformNormal(new Vector3(0, 0, 1), world)
+            const scaleX = xAxis.length()
+            const scaleY = yAxis.length()
+            const scaleZ = zAxis.length()
+            if (scaleX < 1e-6 || scaleY < 1e-6 || scaleZ < 1e-6) continue
+            xAxis.scaleInPlace(1 / scaleX)
+            yAxis.scaleInPlace(1 / scaleY)
+            zAxis.scaleInPlace(1 / scaleZ)
+
+            const halfX = box.extendSize.x * scaleX
+            const unpressedScaleY = this.keyboardNoteSources.has(note) ? scaleY / 0.62 : scaleY
+            const halfY = box.extendSize.y * unpressedScaleY
+            const halfZ = box.extendSize.z * scaleZ
+
+            const rel = worldPoint.subtract(center)
+            const dx = Vector3.Dot(rel, xAxis)
+            const dy = Vector3.Dot(rel, yAxis)
+            const dz = Vector3.Dot(rel, zAxis)
+
+            const isBlack = blackPitchClasses.has(((note % 12) + 12) % 12)
+            const isSamePressed = note === previouslyPressedNote
+            const maxDx = isBlack
+                ? halfX * (isSamePressed ? 1.05 : 0.92)
+                : halfX * (isSamePressed ? 0.96 : 0.84)
+            if (Math.abs(dx) > maxDx || Math.abs(dz) > halfZ) continue
+
+            // Only consider the upper side / top press zone — never underside hits below the key.
+            const pressTop = halfY + (isSamePressed ? 0.009 : 0.002)
+            const minDy = -halfY * 0.45
+            const hoverTop = halfY + 0.035
+            if (dy < minDy || dy > hoverTop) continue
+
+            const pressed = dy <= pressTop
+            const absDx = Math.abs(dx)
+            const distance = Math.max(0, dy - halfY)
+            if (
+                !best
+                || (pressed !== best.pressed && pressed)
+                || (pressed === best.pressed && isBlack !== best.isBlack && isBlack)
+                || (pressed === best.pressed && isBlack === best.isBlack && absDx < best.dx)
+            ) {
+                best = { note, mesh, dy, halfY, pressed, isBlack, dx: absDx, distance }
+            }
+        }
+        return best
+            ? {
+                note: best.note,
+                mesh: best.mesh,
+                dy: best.dy,
+                halfY: best.halfY,
+                pressed: best.pressed,
+                distance: best.distance,
+            }
+            : null
+    }
+
+    /**
+     * World-space oriented bounding volume of the keyboard bed used as a physical hand collision
+     * barrier (prevents hands from passing through keys from above or underneath).
+     */
+    getKeyboardCollisionVolume(): {
+        center: Vector3
+        xAxis: Vector3
+        yAxis: Vector3
+        zAxis: Vector3
+        halfX: number
+        topY: number
+        bottomY: number
+        halfZ: number
+    } | null {
+        let xAxis: Vector3 | null = null
+        let yAxis: Vector3 | null = null
+        let zAxis: Vector3 | null = null
+        let minX = Infinity
+        let maxX = -Infinity
+        let minY = Infinity
+        let maxY = -Infinity
+        let minZ = Infinity
+        let maxZ = -Infinity
+
+        for (const [note, mesh] of this.keyboardMeshes) {
+            if (!mesh.isEnabled()) continue
+            const world = mesh.computeWorldMatrix(true)
+            if (!xAxis || !yAxis || !zAxis) {
+                xAxis = Vector3.TransformNormal(new Vector3(1, 0, 0), world)
+                yAxis = Vector3.TransformNormal(new Vector3(0, 1, 0), world)
+                zAxis = Vector3.TransformNormal(new Vector3(0, 0, 1), world)
+                if (xAxis.lengthSquared() < 1e-8 || yAxis.lengthSquared() < 1e-8 || zAxis.lengthSquared() < 1e-8) {
+                    xAxis = yAxis = zAxis = null
+                    continue
+                }
+                xAxis.normalize()
+                yAxis.normalize()
+                zAxis.normalize()
+            }
+            const box = mesh.getBoundingInfo().boundingBox
+            const isBlack = new Set([1, 3, 6, 8, 10]).has(((note % 12) + 12) % 12)
+            for (const corner of box.vectorsWorld) {
+                const px = Vector3.Dot(corner, xAxis)
+                const py = Vector3.Dot(corner, yAxis)
+                const pz = Vector3.Dot(corner, zAxis)
+                if (px < minX) minX = px
+                if (px > maxX) maxX = px
+                if (py < minY) minY = py
+                // Use white-key depressed top as the physical floor so black & white keys can depress naturally.
+                if (!isBlack && py > maxY) maxY = py
+                if (pz < minZ) minZ = pz
+                if (pz > maxZ) maxZ = pz
+            }
+        }
+        if (!xAxis || !yAxis || !zAxis || !Number.isFinite(minX) || !Number.isFinite(maxY)) return null
+        const midX = (minX + maxX) * 0.5
+        const midY = (minY + maxY) * 0.5
+        const midZ = (minZ + maxZ) * 0.5
+        const center = xAxis.scale(midX).add(yAxis.scale(midY)).add(zAxis.scale(midZ))
+        // Pressed key top sits slightly below unpressed white-key top so fingers can depress keys then stop solidly.
+        const keyHeight = Math.max(0.01, maxY - minY)
+        return {
+            center,
+            xAxis,
+            yAxis,
+            zAxis,
+            halfX: (maxX - minX) * 0.5,
+            topY: (maxY - midY) - keyHeight * 0.30,
+            bottomY: minY - midY,
+            halfZ: (maxZ - minZ) * 0.5,
+        }
+    }
+
+    /**
+     * Magnetically picks the closest keyboard key to `ray` with black-key priority and smooth
+     * sticky hysteresis on `currentNote` so hand-tracked pointing doesn't flicker between keys.
+     */
+    pickMagneticKeyboardKey(
+        ray: Ray,
+        currentNote: number | null = null,
+        snapRadius = 0.028,
+        stickyRadius = 0.045,
+    ): { note: number; mesh: AbstractMesh; geometry: CursorGeometry; distance: number } | null {
+        const blackPitchClasses = new Set([1, 3, 6, 8, 10])
+        const rayDir = ray.direction.clone().normalize()
+        const candidates: Array<{
+            note: number
+            mesh: AbstractMesh
+            isBlack: boolean
+            dist: number
+            absDx: number
+        }> = []
+
+        for (const [note, mesh] of this.keyboardMeshes) {
+            if (!mesh.isEnabled()) continue
+            const world = mesh.computeWorldMatrix(true)
+            const box = mesh.getBoundingInfo().boundingBox
+            const center = box.centerWorld
+            const xAxis = Vector3.TransformNormal(new Vector3(1, 0, 0), world)
+            const yAxis = Vector3.TransformNormal(new Vector3(0, 1, 0), world)
+            const zAxis = Vector3.TransformNormal(new Vector3(0, 0, 1), world)
+            const scaleX = xAxis.length()
+            const scaleY = yAxis.length()
+            const scaleZ = zAxis.length()
+            if (scaleX < 1e-6 || scaleY < 1e-6 || scaleZ < 1e-6) continue
+            xAxis.scaleInPlace(1 / scaleX)
+            yAxis.scaleInPlace(1 / scaleY)
+            zAxis.scaleInPlace(1 / scaleZ)
+
+            const halfX = box.extendSize.x * scaleX
+            const unpressedScaleY = this.keyboardNoteSources.has(note) ? scaleY / 0.62 : scaleY
+            const halfY = box.extendSize.y * unpressedScaleY
+            const halfZ = box.extendSize.z * scaleZ
+
+            const denom = Vector3.Dot(rayDir, yAxis)
+            if (Math.abs(denom) < 1e-4) continue
+            const topCenter = center.add(yAxis.scale(halfY))
+            const t = Vector3.Dot(topCenter.subtract(ray.origin), yAxis) / denom
+            if (t <= 0.02) continue
+
+            const hit = ray.origin.add(rayDir.scale(t))
+            const rel = hit.subtract(topCenter)
+            const dx = Vector3.Dot(rel, xAxis)
+            const dz = Vector3.Dot(rel, zAxis)
+            const outX = Math.max(0, Math.abs(dx) - halfX)
+            const outZ = Math.max(0, Math.abs(dz) - halfZ)
+            const dist = Math.hypot(outX, outZ)
+            if (dist > stickyRadius) continue
+
+            candidates.push({
+                note,
+                mesh,
+                isBlack: blackPitchClasses.has(((note % 12) + 12) % 12),
+                dist,
+                absDx: Math.abs(dx),
+            })
+        }
+
+        if (candidates.length === 0) return null
+
+        const currentCandidate = currentNote !== null
+            ? candidates.find(candidate => candidate.note === currentNote) ?? null
+            : null
+
+        let bestSnap: (typeof candidates)[number] | null = null
+        for (const candidate of candidates) {
+            if (candidate.dist > snapRadius) continue
+            if (
+                !bestSnap
+                || (candidate.dist === 0 && bestSnap.dist > 0)
+                || (candidate.dist === 0 && bestSnap.dist === 0 && candidate.isBlack && !bestSnap.isBlack)
+                || (candidate.dist === 0 && bestSnap.dist === 0 && candidate.isBlack === bestSnap.isBlack && candidate.absDx < bestSnap.absDx)
+                || (candidate.dist > 0 && bestSnap.dist > 0 && candidate.dist < bestSnap.dist)
+            ) {
+                bestSnap = candidate
+            }
+        }
+
+        let winner: (typeof candidates)[number] | null = bestSnap
+        if (currentCandidate) {
+            const clearlyBetter = bestSnap
+                && bestSnap.note !== currentCandidate.note
+                && (
+                    (bestSnap.dist === 0 && currentCandidate.dist > 0)
+                    || (bestSnap.dist === 0 && currentCandidate.dist === 0 && bestSnap.isBlack && !currentCandidate.isBlack)
+                    || (bestSnap.dist === 0 && currentCandidate.dist === 0 && bestSnap.isBlack === currentCandidate.isBlack && bestSnap.absDx < currentCandidate.absDx * 0.85)
+                    || (bestSnap.dist > 0 && bestSnap.dist < currentCandidate.dist * 0.85)
+                )
+            winner = clearlyBetter ? bestSnap : currentCandidate
+        }
+        if (!winner) return null
+
+        const geometry = this.getKeyCursorGeometry(winner.mesh, ray.origin)
+        if (!geometry) return null
+        return { note: winner.note, mesh: winner.mesh, geometry, distance: winner.dist }
+    }
+
     /** World-space cursor geometry around a single lamp/button mesh belonging to an interactive node. */
     getLampCursorGeometry(nodeId: string, mesh: AbstractMesh, eye: Vector3): CursorGeometry | null {
         const runtimeNode = this.sceneNodes.get(nodeId)
